@@ -36,3 +36,19 @@ test("S17 only a real date is kept; a number group in the shape of one is a phon
   for (const text of ["12-34-5678", "1234-56-78", "99.99.9999", "2026-13-01", "32/01/2026"]) assert.equal(scrubText(text), "[phone]", text);
   for (const text of ["2026-12-26", "26.12.2026", "12/26/2026", "12-05-1980"]) assert.equal(scrubText(text), text);
 });
+
+test("S18 a sure fixed rule is used before an unsure model answer", async () => {
+  const says = (value, confidence) => () => aiSays({ fixes: [{ item: 1, op: "setAttr", name: "aria-label", value, why: "Maybe.", confidence }], needsHuman: [] });
+  const ask = async (over) => (await app.fix(call([issue(over)]), { ip: app.ip(), country: "DE" })).json();
+  const close = { html: '<button title="Close window"></button>' };
+  app.world.ai = says("Maybe shut", "low");
+  assert.equal((await ask(close)).fixes[0]?.patch.value, "Close window");
+  app.world.ai = says("Photos", "low");
+  assert.equal((await ask({ rule: "link-name", html: '<a href="https://www.instagram.com/shop"></a>' })).fixes[0]?.patch.value, "Instagram");
+  app.world.ai = says("Shut this window", "high");
+  assert.equal((await ask(close)).fixes[0]?.patch.value, "Shut this window");
+  app.world.ai = says("Maybe shut", "low");
+  const weak = await ask({ html: '<button class="play-store"></button>' });
+  assert.equal(weak.fixes.length, 0);
+  assert.match(weak.needsHuman[0].why, /draft.*"Maybe shut"/);
+});

@@ -35,7 +35,12 @@ export const onRequest = endpoint("POST", async ({ request, env }) => {
   const fixes = [];
   const needsHuman = [];
   for (const issue of issues) {
-    const answer = byModel?.get(issue.id) ?? byRule(issue, page);
+    let answer = byModel?.get(issue.id) ?? byRule(issue, page);
+    // What the page itself proves goes before a guess.
+    if (answer.patch && guessed(answer)) {
+      const proven = byRule(issue, page);
+      if (proven.patch && !guessed(proven)) answer = proven;
+    }
     if (!answer.patch) { needsHuman.push({ id: issue.id, why: answer.person }); continue; }
     if (guessed(answer)) { needsHuman.push({ id: issue.id, why: `The page does not prove a name. A draft that was not used: "${answer.patch.value}".` }); continue; }
     fixes.push({
