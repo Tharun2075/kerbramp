@@ -8,6 +8,7 @@ const ROUNDS = 3, CALLS = 8, PER_CALL = 12, IMAGES = 4, GROUP = 12;
 const LATE = 'Not tested in time, so it was undone.';
 const CANCEL = new EngineError('cancelled', 'The run was stopped.');
 const DRAFT = ['alt', 'aria-label', 'title', 'lang'];
+const sameTry = (i) => [i.hit.key, i.patch.op, i.patch.name, i.patch.value].join(' ');
 const isDraft = (p) => p.op === 'setText' || (p.op === 'setAttr' && DRAFT.includes(p.name));
 const cut = (v, n) => String(v == null ? '' : v).slice(0, n);
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -30,7 +31,7 @@ class Engine extends EventTarget {
     this.before?.destroy(); this.after?.destroy();
     Object.assign(this, {
       t0: performance.now(), runId: crypto.randomUUID(), stop: new AbortController(), fixes: [], persons: [], n: 0, ids: 0, calls: 0,
-      before: null, after: null, first: null, last: null, scanMs: 500, handed: new Map(), seen: new Set(), lastWhy: new Map(), tried: new Set(),
+      before: null, after: null, first: null, last: null, scanMs: 500, handed: new Map(), seen: new Set(), lastWhy: new Map(), tried: new Set(), failed: new Set(),
       meta: { title: '', url: '', mode: 'ai', model: '', notes: [] }, answers: { ai: 0, rules: 0 }, late: false,
     });
     this.halted = new Promise((_, no) => this.stop.signal.addEventListener('abort', () => no(this.stop.signal.reason), { once: true }));
@@ -65,7 +66,7 @@ class Engine extends EventTarget {
     if (info.jsOnly) throw new EngineError('js_only', 'This page is built by a script in the browser, so there was nothing to read. Open it, copy its HTML and paste it here.');
     await this.scanNow(30000, true);
     for (const v of this.first.violations) if (!repairable(v.rule) || v.idx < 0) this.hand(v, whyOf(v));
-    this.step('scan', from, `${plural(this.first.violations.length, 'barrier')}, ${this.needs()} for a person`);
+    this.step('scan', from, `${plural(this.first.violations.length, 'barrier')}${this.needs() ? `, ${this.needs()} already known to need a person` : ''}`);
     this.count(0);
     for (let round = 1; round <= ROUNDS && this.now() < T.ask && this.calls < CALLS; round++) {
       const todo = this.last.violations.filter((v) => !this.handed.has(v.key) && !this.tried.has(v.key));
@@ -126,23 +127,34 @@ class Engine extends EventTarget {
   /* ---- one round: look, ask, try ---- */
   async round(round, todo) {
     let from = performance.now();
-    const issues = await this.look(todo);
-    if (!issues.length) return true;
+    this.plain = [];
+    const issues = await this.look(todo), plain = this.plain;
+    const spent = { apply: 0, scan: 0, scans: 0, kept: 0, undone: 0, proposed: 0, silent: 0, left: 0 };
+    const report = (at) => {
+      this.step('apply', at - spent.apply, `${spent.kept} kept, ${spent.undone} undone`);
+      this.step('test', at - spent.scan, `Each repair applied and scanned again, ${plural(spent.scans, 'scan')}`);
+    };
+    /* What needs no model is tried while the model thinks. */
+    let queue = (async () => { for (let i = 0; i < plain.length; i += GROUP) await this.attempt(plain.slice(i, i + GROUP), spent); })();
+    queue.catch(() => {}); /* seen where it is awaited */
+    if (!issues.length) {
+      await this.wait(queue);
+      if (plain.length) report(performance.now());
+      return !this.late;
+    }
     const pictures = issues.filter((i) => i.send.image).length, all = issues.flatMap((i) => [i, ...i.twins]);
     this.step('look', from, `Read the code of ${plural(new Set(all.map((i) => i.hit.idx)).size, 'element')}${pictures ? ` and ${plural(pictures, 'picture')}` : ''}${all.length > issues.length ? `; alike ones share a question, so ${plural(issues.length, 'question')}` : ''}`);
     const chunks = this.pack(issues, round);
     from = performance.now();
-    const spent = { apply: 0, scan: 0, scans: 0, kept: 0, undone: 0, proposed: 0, silent: 0, left: chunks.length };
-    let queue = Promise.resolve();
+    spent.left = chunks.length;
     await this.wait(Promise.all(chunks.map(async (chunk) => {
       const answer = await this.ask(chunk);
       if (answer) spent.proposed += chunk.reduce((n, i) => n + (answer.fixes.some((f) => f.id === i.send.id) ? 1 + i.twins.length : 0), 0); else spent.silent++;
       if (--spent.left === 0) this.step('propose', from, `${plural(spent.proposed, 'repair')} proposed${spent.silent ? `, ${plural(spent.silent, 'question')} without an answer` : ''}${this.answers.ai && this.answers.rules ? ', part of them by plain rules' : ''}`);
       if (answer) { queue = queue.then(() => this.take(chunk, answer, round, spent)); await queue; }
     })));
-    const at = performance.now();
-    this.step('apply', at - spent.apply, `${spent.kept} kept, ${spent.undone} undone`);
-    this.step('test', at - spent.scan, `Each repair applied and scanned again, ${plural(spent.scans, 'scan')}`);
+    await this.wait(queue);
+    report(performance.now());
     return !this.late;
   }
 
@@ -153,6 +165,12 @@ class Engine extends EventTarget {
     return this.wait(Promise.all(todo.map(async (hit, i) => {
       const d = seen?.[i];
       if (d && pictured.has(d.picture)) return null;
+      if (d?.quiet) {
+        this.tried.add(hit.key);
+        this.plain.push({ id: String(++this.ids), hit, idx: hit.idx, pair: -1, human: false, patch: { op: 'setAttr', name: 'alt', value: '' },
+          why: `This small picture sits inside a link or button that already says "${cut(d.quiet, 80)}". A fixed rule gave it an empty description, so the words are not read out twice.` });
+        return null;
+      }
       if (!d || !d.html) { this.hand(hit, whyOf(hit)); return null; }
       const hash = await hash16(cut(d.tag, 100000));
       return { hit, hash, d, twins: [], image: d.img, pair: Number.isInteger(d.pair) ? d.pair : -1,
@@ -228,6 +246,7 @@ class Engine extends EventTarget {
       }
       if (late) { item.res = { before: issue.d.tag, after: `${item.patch.name || item.patch.op}: ${item.patch.value}` }; this.undone(item, LATE, spent); continue; }
       if (!seen?.[k] || (await hash16(cut(seen[k].tag, 100000))) !== send.hash) { this.refuse(item, 'The element changed after the question, so the answer was not used.'); continue; }
+      if (this.failed.has(sameTry(item))) { this.hand(hit, `${whyOf(hit)} The only repair found was tried and undone.`); continue; }
       batch.push(item);
     }
     for (let i = 0; i < batch.length; i += GROUP) await this.attempt(batch.slice(i, i + GROUP), spent);
@@ -288,6 +307,7 @@ class Engine extends EventTarget {
   }
   undone(item, why, spent) {
     spent.undone++;
+    if (why !== LATE) this.failed.add(sameTry(item));
     this.lastWhy.set(item.hit.key, cut(`${item.patch.op} ${item.patch.name} "${cut(item.patch.value, 60)}": ${why}`, 200));
     this.publish(item, 'rolled-back', item.planted ? `Demo sample with a wrong answer planted on purpose. ${why}` : why);
   }

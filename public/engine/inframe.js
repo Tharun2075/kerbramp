@@ -176,11 +176,18 @@
     var s = getComputedStyle(el), px = parseFloat(s.fontSize);
     return px >= 24 || (px >= 18.66 && +s.fontWeight >= 700) ? 3 : 4.5;
   }
-  function nearest(f, b, want) {
-    var to = lum(b) > 0.18 ? 0 : 255;
+  /* How much see-through ancestors fade an element, and what lies behind its text once it is solid itself. */
+  function faded(el) {
+    for (var e = el.parentElement, o = 1; e; e = e.parentElement) o *= +getComputedStyle(e).opacity;
+    return o;
+  }
+  function backs(el, b) { var own = +getComputedStyle(el).opacity < 1 ? backOf(el) : null; return own ? [b, own] : [b]; }
+  function worst(c, behind, keep) { return Math.min.apply(null, behind.map(function (b) { return ratio([c[0], c[1], c[2], c[3] * keep], b); })); }
+  function nearest(f, behind, want, keep) {
+    var to = lum(behind[0]) > 0.18 ? 0 : 255;
     for (var t = 0; t <= 1; t += 0.02) {
       var c = [0, 1, 2].map(function (i) { return Math.round(f[i] + (to - f[i]) * t); }).concat(1);
-      if (ratio(c, b) >= want + 0.1) return hex(c);
+      if (worst(c, behind, keep) >= want + 0.1) return hex(c);
     }
     return to ? '#ffffff' : '#000000';
   }
@@ -236,7 +243,7 @@
       if (it.rule === 'color-contrast' && d && d.fgColor && d.bgColor) {
         var want = parseFloat(d.expectedContrastRatio) || need(el);
         same = [d.fgColor, d.bgColor, want].join(' ');
-        c.push('text ' + d.fgColor + ' on ' + d.bgColor + ', contrast ' + d.contrastRatio + ', needs ' + want + ', nearest passing text colour ' + nearest(rgb(d.fgColor), rgb(d.bgColor), want));
+        c.push('text ' + d.fgColor + ' on ' + d.bgColor + ', contrast ' + d.contrastRatio + ', needs ' + want + ', nearest passing text colour ' + nearest(rgb(d.fgColor), backs(el, rgb(d.bgColor)), want, faded(el)));
       }
       if (it.rule === 'heading-order') { var hb = headingBefore(el); c.push('previous heading level: ' + (hb || 'none') + ', suggested level: h' + Math.min(6, hb + 1)); }
       if (pair >= 0) c.push('unattached label right before it: "' + squash(els[pair].textContent).slice(0, 80) + '" (answer setAttr id to join them)');
@@ -247,7 +254,7 @@
       if (it.last) c.push('last try failed: ' + String(it.last).slice(0, 120));
       c.push('text near it: "' + near(el).slice(0, 220) + '"');
       var pic = /^(link|button)-name$/.test(it.rule) && el.querySelector('img:not([alt])');
-      return { idx: it.idx, picture: pic && order.has(pic) ? order.get(pic) : -1, tag: tag, same: same && it.rule + ' ' + (it.last || '') + ' ' + same, html: cut(tag + mask(inner) + (el.localName === 'html' ? '' : '</' + el.localName + '>'), 2000),
+      return { idx: it.idx, quiet: it.rule === 'image-alt' ? mask(beside(el)).slice(0, 80) : '', picture: pic && order.has(pic) ? order.get(pic) : -1, tag: tag, same: same && it.rule + ' ' + (it.last || '') + ' ' + same, html: cut(tag + mask(inner) + (el.localName === 'html' ? '' : '</' + el.localName + '>'), 2000),
         context: mask(c.join('; ')).slice(0, 490), pair: pair, img: el.localName === 'img' ? String(el.currentSrc || el.src || '').slice(0, 200000) : '' };
     });
   }
@@ -267,18 +274,26 @@
   }
   function infoMany(a) { return withTree(function () { return a.idx.map(function (i) { return els[i] && els[i].isConnected ? info(els[i]) : null; }); }); }
 
+  /* A small picture inside a link or button that already shows its words. W3C: such a picture gets an empty
+     description, or the words would be read out twice (w3.org/WAI/tutorials/images/decorative). */
+  function beside(el) {
+    var home = el.localName === 'img' && el.closest('a[href],button'), b = el.getBoundingClientRect();
+    if (!home || !b.width || !b.height || b.width > 96 || b.height > 96) return '';
+    var t = squash(home.innerText);
+    return /[\p{L}]{2}/u.test(t) && !GENERIC.test(t) ? t : '';
+  }
   /* Is this wording only there to silence the checker? */
   function empty(el, name, v, human) {
     var t = squash(v), low = t.toLowerCase();
-    if (!t) return human && name === 'alt' ? '' : 'The suggested text is empty.';
+    if (!t) return name === 'alt' && (human || beside(el)) ? '' : 'The suggested text is empty.';
     if (GENERIC.test(t)) return 'The suggested text "' + t.slice(0, 40) + '" says nothing about this element.';
     var file = '';
     try { file = decodeURIComponent((getA(el, 'src') || '').split(/[?#]/)[0].split('/').pop()).toLowerCase(); } catch (x) { file = ''; }
     if (/\.(jpe?g|png|gif|webp|svg|avif|bmp)$/i.test(t) || (file && !/^data:/.test(getA(el, 'src')) && (low === file || low === file.replace(/\.[a-z0-9]+$/, '')))) return 'The suggested text is only the file name.';
-    var beside = [el.previousElementSibling, el.nextElementSibling].filter(function (s) { return s && (name === 'alt' || s.localName === el.localName); })
+    var nextTo = [el.previousElementSibling, el.nextElementSibling].filter(function (s) { return s && (name === 'alt' || s.localName === el.localName); })
       .map(function (s) { return s.innerText || getA(s, 'aria-label') || getA(s, 'alt'); });
-    if (name === 'alt') { var l = el.closest('a,figure,button'); if (l) beside.push(l.innerText); }
-    if (beside.some(function (s) { return squash(s).toLowerCase() === low; })) return 'The suggested text only repeats the text beside it.';
+    if (name === 'alt') { var l = el.closest('a,figure,button'); if (l) nextTo.push(l.innerText); }
+    if (nextTo.some(function (s) { return squash(s).toLowerCase() === low; })) return 'The suggested text only repeats the text beside it.';
     return '';
   }
   function interactive(el) {
@@ -323,12 +338,17 @@
     if (p.op === 'setStyle') {
       if (!/^(color|background-color)$/.test(p.name) || !/^(#[0-9a-f]{3,8}|rgba?\([\d.,%\s/]+\)|[a-z]{3,30})$/i.test(v) || !CSS.supports('color', v)) return refuse('This is not a colour that can be used here.');
       putStyle(el, p.name, v, log);
-      var s = getComputedStyle(el), probe = rgb(s[p.name === 'color' ? 'color' : 'backgroundColor']), t = document.createElement('i');
+      var s = getComputedStyle(el), at = p.name === 'color' ? 'color' : 'backgroundColor', d = contrast[f.idx] || {};
+      /* A see-through element fades every colour, so its text is drawn solid in the new one. */
+      var behind = p.name === 'color' && rgb(d.bgColor) ? backs(el, rgb(d.bgColor)) : [backOf(el)];
+      if (p.name === 'color' && +s.opacity < 1) putStyle(el, 'opacity', '1', log);
+      var t = document.createElement('i');
       t.style.color = v; document.body.append(t); var asked = rgb(getComputedStyle(t).color); t.remove();
+      if (asked && hex(rgb(s[at]) || [0, 0, 0]) !== hex(asked)) putStyle(el, p.name, v + ' !important', log); /* a rule of the page is stronger */
+      var probe = rgb(s[at]);
       if (!probe || !asked || hex(probe) !== hex(asked)) return refuse('The page\'s own style overrides this colour.');
-      var d = contrast[f.idx] || {}, back = p.name === 'color' ? (rgb(d.bgColor) || backOf(el)) : backOf(el);
-      if (!back) return refuse('The colour behind this text cannot be measured.');
-      var got = ratio(rgb(s.color), back), want = need(el);
+      if (!behind[0]) return refuse('The colour behind this text cannot be measured.');
+      var got = worst(rgb(s.color), p.name === 'color' ? behind : [backOf(el) || behind[0]], faded(el)), want = need(el);
       if (got < want) return refuse('The suggested colour is still too pale: ' + (Math.floor(got * 10) / 10) + ' to 1.');
       return null;
     }
@@ -373,7 +393,10 @@
   function show(f) {
     var el = els[f.idx];
     if (!el) return '';
-    if (f.patch.op === 'setStyle') return f.patch.name + ':' + getComputedStyle(el).getPropertyValue(f.patch.name);
+    if (f.patch.op === 'setStyle') {
+      var cs = getComputedStyle(el), clear = f.patch.name === 'color' && (+cs.opacity < 1 || el.style.opacity === '1');
+      return f.patch.name + ':' + cs.getPropertyValue(f.patch.name) + (clear ? '; opacity:' + cs.opacity : '');
+    }
     if (f.patch.op === 'setTag') return '<' + el.localName + '>';
     if (f.patch.op === 'setText') return startTag(el) + squash(el.textContent) + '</' + el.localName + '>';
     return (f.pair >= 0 && /^(id|for)$/.test(f.patch.name) ? startTag(els[f.pair]) + ' ' : '') + startTag(el);

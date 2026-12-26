@@ -40,10 +40,12 @@ test('E3 keep or undo', async (t) => {
       assert.match(await copy(g), /color:\s*#bbbbbb/);
     });
     await t.test('a group with 3 good and 1 bad is undone and tried one by one', async () => {
+      g.on.bodies.length = 0;
       g.on.words = { 'heading-order': { op: 'setTag', name: '', value: 'h1' } };
       const r = await g.run({ html: doc('<img src="data:,a"><img src="data:,b"><img src="data:,c"><h2>One</h2><h4>Two</h4><h3>Three</h3>') });
       assert.deepEqual(done(r.done), { before: 4, after: 1, fixes: 3 });
-      assert.equal(g.on.bodies.at(-3)?.issues.length ?? 4, 4);
+      /* Asked for all four, then once more for the bad one; the same bad answer is not tried a second time. */
+      assert.deepEqual(g.on.bodies.map((b) => b.issues.length), [4, 1]);
       assert.equal(r.fixes.filter((f) => f.state === 'applied').length, 3);
       assert.ok(r.fixes.some((f) => f.state === 'rolled-back' && f.rule === 'heading-order'));
       const scans = +r.steps.find((s) => s.name === 'test').detail.match(/(\d+) scans/)[1];
