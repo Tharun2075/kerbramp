@@ -16,7 +16,15 @@ test('E14 live pages give their own results', { skip: !urls.length && 'no KERB_P
     if (process.env.KERB_FETCH !== 'here') await g.page.unroute('**/api/page?*'); await g.page.unroute('**/api/image?*');
     if (process.env.KERB_MODEL === 'real') await g.page.unroute('**/api/fix');
     if (process.env.KERB_KEY) await g.page.route('**/api/fix', (r) => r.continue({ headers: { ...r.request().headers(), 'x-kr-key': process.env.KERB_KEY } }));
+    /* Every question with its answer, so that the words can be judged later on the very run that was counted. */
+    let asked = [];
+    if (process.env.KERB_SAVE) g.page.on('response', (r) => {
+      if (!r.url().endsWith('/api/fix')) return;
+      const body = r.request().postDataJSON(), issues = body.issues?.map(({ image, ...issue }) => ({ ...issue, picture: Boolean(image) }));
+      asked.push(r.json().then((answer) => ({ status: r.status(), page: body.page, issues, answer }), () => ({ status: r.status(), page: body.page, issues, answer: null })));
+    });
     for (const url of urls) {
+      asked = [];
       const r = await g.run(/^\d$/.test(url) ? { sample: url } : { url });
       if (r.error) { console.log(url, JSON.stringify(r.error)); continue; }
       const state = (s) => r.fixes.filter((f) => f.state === s).length;
@@ -30,7 +38,7 @@ test('E14 live pages give their own results', { skip: !urls.length && 'no KERB_P
         const html = pages[url], at = new Date().toISOString();
         await writeFile(`${process.env.KERB_SAVE}/${url.replace(/^https?:\/\//, '').replace(/\W+/g, '-').slice(0, 60)}-${at.replace(/\D/g, '').slice(0, 14)}.json`, JSON.stringify({
           url, at, source: own ? 'development model' : process.env.KERB_MODEL === 'real' ? 'live system' : 'stub', pageSha256: html && createHash('sha256').update(html).digest('hex'),
-          done: r.done, meta: r.meta, steps: r.steps, fixes: r.fixes, persons: r.persons, check: p.check, patch: p.json, diff: p.unifiedText, html,
+          done: r.done, meta: r.meta, steps: r.steps, fixes: r.fixes, persons: r.persons, asked: await Promise.all(asked), check: p.check, patch: p.json, diff: p.unifiedText, html,
         }));
       }
       assert.ok(r.done.ms <= 58000);
