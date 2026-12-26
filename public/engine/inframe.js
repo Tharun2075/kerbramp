@@ -207,6 +207,15 @@
     if (/^(d|points|viewbox|transform)$/i.test(n) && !/(^|[^\d.])\d{5}/.test(s) && { d: /^\s*m[\d\s.,+\-mlhvcsqtaze]*$/i, points: /^[\d\s.,+\-e]*$/i, viewbox: /^[\d\s.,+\-e]*$/i, transform: /^\s*((matrix|translate|scale|rotate|skew[xy])\([\d\s.,+\-e]*\)[\s,]*)+$/i }[String(n).toLowerCase()].test(s)) return String(s);
     return String(s).replace(/[^\s@"'<>:]+@[^\s@"'<>]+\.[a-z]{2,}/gi, '[email]').replace(/\+?\d[\d\s().-]{7,}\d/g, function (m) { return /^(?:(?:19|20)\d\d([-.])(?:0?[1-9]|1[0-2])\1(?:0?[1-9]|[12]\d|3[01])|(?:0?[1-9]|[12]\d|3[01])([-.])(?:0?[1-9]|[12]\d|3[01])\2(?:19|20)\d\d)$/.test(m) ? m : '[phone]'; }).replace(/data:[^"')\s]{20,}/g, 'data:[bytes]');
   }
+  /* The same for a piece of code: only a drawing attribute inside a tag is read as a drawing. */
+  function maskCode(html) {
+    return html.replace(/<[a-z](?:"[^"]*"|[^">])*>|[^<]+|</gi, function (part) {
+      return part[0] !== '<' ? mask(part) : part.split(/(\s(?:d|points|viewBox|transform)="[^"]*")/i).map(function (s, i) {
+        var at = s.indexOf('"') + 1;
+        return i % 2 ? s.slice(0, at) + mask(s.slice(at, -1), s.slice(1, at - 2)) + '"' : mask(s);
+      }).join('');
+    });
+  }
   function safeTag(el) {
     var c = bare(el);
     attrNames(c).forEach(function (n) {
@@ -282,7 +291,7 @@
       /* Links to one address with nothing in them get one name, as an unclosed link that the browser copied does. An attribute inside (an icon's class) can tell them apart. */
       if (it.rule === 'link-name' && el.matches('[href]') && !el.querySelector('img,svg') && !Array.from(el.querySelectorAll('*')).some(function (x) { return x.attributes.length; }) && !squash(el.textContent)) same = el.cloneNode(false).outerHTML;
       var shown = el.localName === 'img' ? String(el.currentSrc || el.src || '').slice(0, 200000) : '';
-      return { idx: it.idx, part: it.rule === 'listitem' ? between(el) : '', quiet: it.rule === 'image-alt' ? mask(beside(el)).slice(0, 80) : '', picture: pic && order.has(pic) ? order.get(pic) : -1, tag: tag, same: same && it.rule + ' ' + (it.last || '') + ' ' + same, html: cut(tag + mask(inner) + (el.localName === 'html' ? '' : '</' + el.localName + '>'), 2000),
+      return { idx: it.idx, part: it.rule === 'listitem' ? between(el) : '', quiet: it.rule === 'image-alt' ? mask(beside(el)).slice(0, 80) : '', picture: pic && order.has(pic) ? order.get(pic) : -1, tag: tag, same: same && it.rule + ' ' + (it.last || '') + ' ' + same, html: cut(tag + maskCode(inner) + (el.localName === 'html' ? '' : '</' + el.localName + '>'), 2000),
         context: mask(c.join('; ')).slice(0, 490), pair: pair, img: el.localName === 'img' ? late(el) || shown : '', spare: late(el) && /^data:/.test(shown) ? shown : '' };
     });
   }

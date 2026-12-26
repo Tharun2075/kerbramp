@@ -34,6 +34,14 @@ test('E22 only a real date is kept in what is sent', () => use({}, async (g) => 
   assert.match(html, /2026-12-26/); assert.match(html, /12-05-1980/);
 }));
 
+test('E23 a drawing inside a button is sent whole, a phone number beside it is not', () => use({}, async (g) => {
+  const icon = '<svg viewBox="0 0 24 24"><path d="M10 20 30 40 50 60 70L5 5"></path></svg>';
+  await g.run({ html: doc(`<button>${icon}<i class="98480 12345 67"></i></button><button><svg viewBox="9876543210"><path d="M9876543210"></path></svg></button><button><i class=' d="M9876543210" '></i></button>`) });
+  const html = sent(g).map((i) => i.html);
+  assert.ok(html.some((h) => h.includes(icon)), html.join('\n'));
+  assert.doesNotMatch(html.join(''), /98480|98765/);
+}));
+
 test('E24 the picture on the page is used when the late address gives nothing', () => use({ pages: { 'https://site.test/': doc(`<img src="${data(circle)}" data-original="https://site.test/big.jpg">`) } }, async (g) => {
   await g.run({ html: doc(`<img src="${data(circle)}" data-original="https://site.test/big.jpg">`) });
   assert.equal(sent(g)[0].image?.mime, 'image/jpeg');
