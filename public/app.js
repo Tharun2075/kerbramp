@@ -253,10 +253,10 @@ function table() {
     h("p", { class: "empty" }, `${half} of ${many(had.length, "page")} with barriers had them at least halved.`),
     h("p", null, `${axe} Measured ${day(results.updated)}. These are automatic checks, a person still needs to test.`),
     h("div", { class: "tablewrap", tabindex: 0, role: "region", "aria-label": "Results per page" }, h("table", null,
-      h("thead", null, h("tr", null, ["Page", "Kind", "Before", "After", "After, rules only", "Seconds", "Undone", "Needs a person", "New barriers"].map(t => h("th", { scope: "col" }, t)))),
+      h("thead", null, h("tr", null, ["Page", "Kind", "Before", "After", "After, rules only", "Seconds", "Undone", "Needs a person"].map(t => h("th", { scope: "col" }, t)))),
       h("tbody", null, ps.map(p => h("tr", null, h("td", null, /^https?:/.test(p.url) ? h("a", { href: p.url, rel: "noopener" }, p.name) : p.name),
         h("td", null, p.kind ?? ""), h("td", null, cell(p.before)), h("td", { class: "key" }, cell(p.after)), h("td", null, cell(p.rulesOnlyAfter)),
-        h("td", null, p.ms == null ? "not measured" : (p.ms / 1000).toFixed(1)), h("td", null, cell(p.rolledBack)), h("td", null, cell(p.needsPerson)), h("td", null, cell(p.newBarriers))))))));
+        h("td", null, p.ms == null ? "not measured" : (p.ms / 1000).toFixed(1)), h("td", null, cell(p.rolledBack)), h("td", null, cell(p.needsPerson))))))));
 }
 const cell = v => v == null ? "not measured" : String(v);
 

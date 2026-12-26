@@ -65,3 +65,10 @@ test("page weight stays under 350 KB before a run", async () => {
   const p = await k.open(); const got = []; p.on("response", r => got.push(r.body().then(b => b.length, () => 0)));
   await p.reload({ waitUntil: "networkidle" }); const sum = (await Promise.all(got)).reduce((a, b) => a + b, 0); console.log(`page weight ${sum} bytes, uncompressed`); assert.ok(sum > 50000 && sum < 350 * 1024);
 });
+test("a phone with filled results: the page never scrolls sideways, the slope is wide enough to read", async () => {
+  await Promise.all([phone, { width: 320, height: 700 }].map(async view => {
+    const p = await full.open({ view, still: true }); await p.waitForSelector("#results table");
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), view.width);
+    assert.ok((await p.locator("#ramp").boundingBox()).width > 120);
+  }));
+});

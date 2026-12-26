@@ -152,7 +152,7 @@ pre{font:.875rem/1.55 JetBrains,monospace;margin:.4rem 0 0;padding:.8rem;backgro
 #exported:empty{display:none}
 
 /* evidence */
-#measured,#limits{border-top:1px solid var(--line);padding:3rem 0;display:grid;gap:1.25rem}
+#measured,#limits{border-top:1px solid var(--line);padding:3rem 0;display:grid;gap:1.25rem;grid-template-columns:minmax(0,1fr)}
 .tablewrap{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{text-align:right;padding:.6rem .8rem;border-bottom:1px solid var(--line);vertical-align:bottom}
@@ -178,9 +178,9 @@ footer{border-top:1px solid var(--line);padding:1.5rem 0 3rem;display:flex;flex-
   .lead{gap:.8rem}.line{font-size:1.0625rem}
   .field{flex-direction:column}
   .samples button{padding:.4rem .75rem}
-  .tally{gap:.9rem}.work{gap:1.1rem}h1{font-size:1.75rem}
+  .tally{gap:.9rem;grid-template-columns:minmax(0,1fr)}.work{gap:1.1rem}h1{font-size:1.75rem}
   .mark b{font-size:.75rem;padding:0 .25rem}
   .export{position:static}
 }
-@media (max-width:22rem){nav a:first-child{display:none}.tally{grid-template-columns:1fr}}
+@media (max-width:22rem){nav a:first-child{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
