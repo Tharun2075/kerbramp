@@ -1,0 +1,62 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Millbrook Dental Practice</title>
+<style>
+body{margin:0;font:17px/1.55 Georgia,serif;color:#22303a;background:#fff}
+header{display:flex;align-items:center;gap:20px;padding:22px 60px;border-bottom:1px solid #d5dde2}
+header strong{font-size:24px}nav{margin-left:auto}nav a{margin-left:22px;color:#17506b}
+main{max-width:1080px;margin:0 auto;padding:36px 60px 60px}
+h1{font-size:42px;line-height:1.15;margin:0 0 12px}h4{font-size:22px;margin:34px 0 10px}
+.hero{display:grid;grid-template-columns:1fr 420px;gap:40px;align-items:center}
+.hero img{width:420px;height:270px;border-radius:8px;display:block}
+.pale{color:#999;font-size:15px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:48px}
+input,select{display:block;width:100%;box-sizing:border-box;font:inherit;padding:9px;margin:6px 0 16px;border:1px solid #6b7b85;border-radius:4px}
+button{font:inherit;padding:10px 16px;border:0;border-radius:4px;background:#17506b;color:#fff;cursor:pointer}
+button svg{display:block}
+td{padding:5px 24px 5px 0}
+footer{padding:22px 60px;background:#eef2f4;font-size:15px}
+</style>
+</head>
+<body>
+<header>
+<strong>Millbrook Dental</strong>
+<nav><a href="#visits">Visits</a><a href="#hours">Opening hours</a><a href="#contact">Contact</a></nav>
+</header>
+<main>
+<div class="hero">
+<div>
+<h1>Gentle dental care on Mill Lane</h1>
+<p>We look after teeth of every age, from first check-ups to new crowns. New patients are welcome all year.</p>
+<p class="pale">Same-day visits for toothache, Monday to Friday.</p>
+</div>
+<img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='840' height='540' viewBox='0 0 840 540'%3E%3Crect width='840' height='540' fill='%23cfe3ec'/%3E%3Crect y='400' width='840' height='140' fill='%239bb7a4'/%3E%3Crect x='190' y='170' width='460' height='260' fill='%23a4533c'/%3E%3Cpath d='M160 180 420 60 680 180z' fill='%235a3a30'/%3E%3Crect x='385' y='300' width='80' height='130' fill='%2317506b'/%3E%3Crect x='235' y='220' width='90' height='70' fill='%23f6efdc'/%3E%3Crect x='515' y='220' width='90' height='70' fill='%23f6efdc'/%3E%3C/svg%3E">
+</div>
+<div class="cols" id="visits">
+<section>
+<h4>Book a visit</h4>
+<form action="/book" method="post">
+<label>Your name</label>
+<input type="text" name="name">
+<label for="reason">Reason for the visit</label>
+<select id="reason" name="reason"><option>Check-up</option><option>Toothache</option><option>Cleaning</option></select>
+<button type="submit"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/></svg></button>
+</form>
+</section>
+<section id="hours">
+<h2>Opening hours</h2>
+<table>
+<tr><td>Monday to Thursday</td><td>8:30 to 18:00</td></tr>
+<tr><td>Friday</td><td>8:30 to 15:00</td></tr>
+<tr><td>Saturday and Sunday</td><td>Closed</td></tr>
+</table>
+<p class="pale">Closed on public holidays.</p>
+</section>
+</div>
+</main>
+<footer id="contact">14 Mill Lane, Millbrook. The entrance has no steps.</footer>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fern and Kiln, handmade pottery</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:17px/1.55 system-ui,sans-serif;color:#23292e;background:#fff}main{max-width:1100px;margin:0 auto;padding:36px 50px 60px}h1{font-size:40px;line-height:1.15;margin:0 0 14px}input,select,textarea{display:block;font:inherit;padding:9px;margin:6px 0 16px;width:320px;border:1px solid #66737c;border-radius:4px}img{max-width:100%;display:block}
+header{display:flex;justify-content:space-between;align-items:center;padding:20px 50px;border-bottom:1px solid #d9d2c6}header strong{font-size:24px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}h3{font-size:21px;margin:12px 0 4px}.sold{color:#b3a99a}
+</style>
+</head>
+<body>
+<header>
+<strong>Fern and Kiln</strong>
+<a href="/basket"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#23292e" stroke-width="2"><path d="M3 4h3l2 11h10l2-8H7"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/></svg></a>
+</header>
+<main>
+<h1>Pottery made by hand, fired twice</h1>
+<p>Every piece is thrown on the wheel in our small workshop and sent out within a week.</p>
+<select name="sort"><option>Newest first</option><option>Lowest price first</option></select>
+<div class="grid">
+<div>
+<img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='420' viewBox='0 0 600 420'%3E%3Crect x='0' y='0' width='600' height='420' fill='%23e9dfd0'/%3E%3Crect x='0' y='300' width='600' height='120' fill='%23c9b393'/%3E%3Cpath d='M150 190h300c0 90-70 130-150 130s-150-40-150-130z' fill='%232f6f73'/%3E%3Cellipse cx='300' cy='190' rx='150' ry='26' fill='%238fc1bd'/%3E%3C/svg%3E">
+<h3>Serving bowl</h3>
+<p>Holds two litres. 38.00</p>
+</div>
+<div>
+<img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='420' viewBox='0 0 600 420'%3E%3Crect x='0' y='0' width='600' height='420' fill='%23dfe4e2'/%3E%3Crect x='0' y='310' width='600' height='110' fill='%23a9b5b0'/%3E%3Cpath d='M240 90h120l30 90c10 70-20 140-60 140h-60c-40 0-70-70-60-140z' fill='%23b5542f'/%3E%3Cpath d='M385 150c70-10 70 100 0 100' fill='none' stroke='%23b5542f' stroke-width='20'/%3E%3C/svg%3E">
+<h3>Water jug</h3>
+<p>Holds one litre. 44.00</p>
+</div>
+<div>
+<img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='420' viewBox='0 0 600 420'%3E%3Crect x='0' y='0' width='600' height='420' fill='%23ece8df'/%3E%3Crect x='0' y='300' width='600' height='120' fill='%238a6f55'/%3E%3Cpath d='M110 190h140l-16 120h-108zM350 190h140l-16 120h-108z' fill='%23f7f3ea' stroke='%2333424a' stroke-width='6'/%3E%3C/svg%3E">
+<h3>Pair of cups</h3>
+<p class="sold">Sold out until March.</p>
+</div>
+</div>
+<h2>Workshop news</h2>
+<form action="/news" method="post">
+<p>One letter a month, no more.</p>
+<input type="email" name="email">
+<button type="submit">Send me the letter</button>
+</form>
+</main>
+</body>
+</html>

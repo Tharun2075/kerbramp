@@ -1,0 +1,7 @@
+/frame
+  Content-Security-Policy: default-src 'none'; script-src https://kerbramp.pages.dev/engine/ http://localhost:8788/engine/; style-src * 'unsafe-inline'; img-src * data:; font-src * data:; form-action 'none'
+  Referrer-Policy: no-referrer
+
+/frame-paste
+  Content-Security-Policy: default-src 'none'; script-src https://kerbramp.pages.dev/engine/ http://localhost:8788/engine/; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'
+  Referrer-Policy: no-referrer

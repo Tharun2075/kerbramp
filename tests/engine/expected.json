@@ -1,0 +1,8 @@
+{
+  "about": "Faults put into each sample page and counted by hand from its source before the checker saw it. person = faults the checker itself cannot decide.",
+  "1": { "faults": { "html-has-lang": 1, "image-alt": 1, "color-contrast": 2, "heading-order": 1, "label": 1, "button-name": 1 }, "total": 7, "person": {} },
+  "2": { "faults": { "link-name": 1, "select-name": 1, "image-alt": 3, "heading-order": 1, "color-contrast": 1, "label": 1 }, "total": 8, "person": {} },
+  "3": { "faults": { "html-has-lang": 1, "image-alt": 1, "heading-order": 1, "color-contrast": 1, "label": 1, "button-name": 1 }, "total": 6, "person": {} },
+  "4": { "faults": { "html-lang-valid": 1, "meta-viewport": 1, "list": 1, "empty-heading": 1, "input-image-alt": 1 }, "total": 5, "person": { "color-contrast": 2 } },
+  "5": { "faults": { "svg-img-alt": 1, "color-contrast": 2, "heading-order": 1, "valid-lang": 1, "label": 1, "aria-toggle-field-name": 1, "aria-command-name": 1 }, "total": 8, "person": {} }
+}

@@ -1,0 +1,68 @@
+// POST /api/fix: suggests one small change per barrier. Nothing is applied here.
+import { endpoint, json } from "../_lib/http.js";
+import { readInput } from "../_lib/input.js";
+import { scanHtml } from "../_lib/scan.js";
+import { hasBypass, takeSlot, visitorIp } from "../_lib/quota.js";
+import { askModels } from "../_lib/models.js";
+import { byRule } from "../_lib/rules.js";
+import { checkPatch, isPicture, sentence } from "../_lib/patches.js";
+
+const MODEL_ISSUES = 12;
+
+export const onRequest = endpoint("POST", async ({ request, env }) => {
+  const input = await readInput(request);
+  const pasted = input.html !== undefined;
+  const scan = pasted ? await scanHtml(input.html) : null;
+  const page = pasted ? { title: scan.title, lang: "", url: "" } : input.page;
+  const issues = pasted ? scan.issues : input.issues;
+
+  // Nothing to repair costs nothing.
+  const slot = !issues.length ? "none" : await takeSlot(env, {
+    kind: "run", ip: visitorIp(request), run: input.run, skipVisitor: await hasBypass(request, env),
+  });
+  let asked = null;
+  if (slot === "ok") {
+    const sent = issues.filter((issue) => !(pasted && isPicture(issue.rule))).slice(0, MODEL_ISSUES);
+    asked = await askModels(env, request.cf?.country, page, sent, (answers) => usable(answers, issues, pasted));
+  }
+
+  const fixes = [];
+  const needsHuman = [];
+  for (const issue of issues) {
+    const answer = asked?.answers.get(issue.id) ?? byRule(issue, page);
+    if (!answer.patch) { needsHuman.push({ id: issue.id, why: answer.person }); continue; }
+    fixes.push({
+      id: issue.id,
+      ...(issue.srcIndex === undefined ? {} : { srcIndex: issue.srcIndex }),
+      selector: issue.selector, hash: issue.hash, patch: answer.patch, why: answer.why, confidence: answer.confidence,
+    });
+  }
+  return json({
+    title: page.title.trim() || "Untitled page",
+    model: asked?.model ?? "rules",
+    mode: asked ? "ai" : "rules",
+    ...(slot === "limit" ? { notice: "limit" } : {}),
+    fixes, needsHuman,
+  });
+});
+
+// Keeps the model answers that pass the gate. What is dropped here is answered by a fixed rule.
+function usable(answers, issues, pasted) {
+  const kept = new Map();
+  for (const issue of issues) {
+    const answer = answers.get(issue.id);
+    if (!answer) continue;
+    const patch = answer.patch && checkPatch(issue, answer.patch);
+    if (patch && patch !== "person") {
+      kept.set(issue.id, {
+        patch,
+        why: sentence(answer.why, "A model suggested this change; check that it fits."),
+        // What a picture means is always for a person to confirm.
+        confidence: answer.confidence === "high" && !isPicture(issue.rule) ? "high" : "low",
+      });
+    } else if (!pasted && (patch === "person" || "person" in answer)) {
+      kept.set(issue.id, { person: sentence(answer.person, "The code does not say enough. A person must choose the words.") });
+    }
+  }
+  return kept;
+}

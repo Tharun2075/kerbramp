@@ -1,0 +1,37 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harbour Street Library</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:17px/1.55 system-ui,sans-serif;color:#23292e;background:#fff}main{max-width:1100px;margin:0 auto;padding:36px 50px 60px}h1{font-size:40px;line-height:1.15;margin:0 0 14px}input,select,textarea{display:block;font:inherit;padding:9px;margin:6px 0 16px;width:320px;border:1px solid #66737c;border-radius:4px}img{max-width:100%;display:block}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:44px}h2{font-size:28px;margin:30px 0 8px}h3,h4{font-size:21px;margin:22px 0 6px}.note{color:#a3a3a3}button{font:inherit;padding:9px 14px;border:0;border-radius:4px;background:#274b7a;color:#fff}
+</style>
+</head>
+<body>
+<main>
+<h1>Harbour Street Library</h1>
+<p>Books, a quiet room and help with forms. Entry is free.</p>
+<img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='520' viewBox='0 0 900 520'%3E%3Crect x='0' y='0' width='900' height='520' fill='%23d8e4ea'/%3E%3Crect x='0' y='420' width='900' height='100' fill='%237f9a86'/%3E%3Crect x='170' y='150' width='560' height='280' fill='%23b07a4a'/%3E%3Crect x='210' y='200' width='70' height='150' fill='%23fbf3dc'/%3E%3Crect x='320' y='200' width='70' height='150' fill='%23fbf3dc'/%3E%3Crect x='510' y='200' width='70' height='150' fill='%23fbf3dc'/%3E%3Crect x='620' y='200' width='70' height='150' fill='%23fbf3dc'/%3E%3Crect x='415' y='270' width='70' height='160' fill='%233b2f2a'/%3E%3Cpath d='M140 150 450 50 760 150z' fill='%235c4030'/%3E%3C/svg%3E" width="900" height="520">
+<h2>This week</h2>
+<div class="row">
+<section>
+<h4>Story hour</h4>
+<p>Wednesday at 16:00 on the ground floor.</p>
+<h3>Help with forms</h3>
+<p>Friday from 10:00 to 13:00. Bring your papers.</p>
+<p class="note">No booking is needed for either.</p>
+</section>
+<section>
+<h3>Find a book</h3>
+<form action="/find" method="get">
+<label>Title or author</label>
+<input type="text" name="q">
+<button type="submit"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="10" cy="10" r="6"/><path d="M15 15l6 6"/></svg></button>
+</form>
+</section>
+</div>
+</main>
+</body>
+</html>

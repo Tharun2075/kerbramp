@@ -1,5 +1,104 @@
+// The one usage counter for all visitors. One instance ("global"), SQLite storage.
+// Check and add happen in one synchronous stretch, so two calls cannot both take the last slot.
 import { DurableObject } from "cloudflare:workers";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+export const LIMITS = {
+  runsPerVisitorHour: 20,
+  runsPerDay: 300,
+  callsPerRun: 8,
+  runWindow: 10 * MINUTE,
+  fetchesPerVisitorHour: 120,
+};
+
+const dayName = (ms) => new Date(ms).toISOString().slice(0, 10);
+
 export class Counter extends DurableObject {
-  ping() { return this.ctx.storage.sql.exec("SELECT 1 AS ok").one().ok; }
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS salts (day TEXT PRIMARY KEY, salt TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS runs (id TEXT NOT NULL, visitor TEXT NOT NULL, at INTEGER NOT NULL, calls INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS runs_at ON runs (at);
+      CREATE TABLE IF NOT EXISTS hits (kind TEXT NOT NULL, visitor TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS hits_at ON hits (at);
+    `);
+  }
+
+  now() { return Date.now(); }
+
+  ping() { return this.sql.exec("SELECT 1 AS ok").one().ok; }
+
+  // kind: "run" | "page" | "image". Answers {ok:true} or {ok:false, reason}.
+  async take({ kind, ip, run, skipVisitor = false }) {
+    if (!["run", "page", "image"].includes(kind)) throw new Error("unknown kind");
+    const now = this.now();
+    // Yesterday's salt is looked at too, so midnight does not hand out a second hour.
+    const today = await digest(ip, this.#salt(dayName(now)));
+    const oldSalt = this.sql.exec("SELECT salt FROM salts WHERE day = ?", dayName(now - DAY)).toArray()[0];
+    const before = oldSalt ? await digest(ip, oldSalt.salt) : today;
+    // No await below this line.
+    return kind === "run"
+      ? this.#takeRun(now, today, before, String(run), skipVisitor === true)
+      : this.#takeFetch(now, today, before, kind);
+  }
+
+  #salt(day) {
+    const row = this.sql.exec("SELECT salt FROM salts WHERE day = ?", day).toArray()[0];
+    if (row) return row.salt;
+    const salt = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    this.sql.exec("INSERT INTO salts (day, salt) VALUES (?, ?)", day, salt);
+    return salt;
+  }
+
+  #takeRun(now, today, before, id, skipVisitor) {
+    const known = this.sql.exec(
+      "SELECT rowid AS row, calls FROM runs WHERE at > ? AND id = ? AND visitor IN (?, ?) ORDER BY at DESC LIMIT 1",
+      now - LIMITS.runWindow, id, today, before,
+    ).toArray()[0];
+    if (known) {
+      if (known.calls >= LIMITS.callsPerRun) return { ok: false, reason: "run" };
+      this.sql.exec("UPDATE runs SET calls = calls + 1 WHERE rowid = ?", known.row);
+      this.#clean(now);
+      return { ok: true };
+    }
+    const midnight = Date.parse(dayName(now) + "T00:00:00Z");
+    if (this.#count("SELECT COUNT(*) AS n FROM runs WHERE at >= ?", midnight) >= LIMITS.runsPerDay) {
+      return { ok: false, reason: "day" };
+    }
+    if (!skipVisitor && this.#count(
+      "SELECT COUNT(*) AS n FROM runs WHERE at > ? AND visitor IN (?, ?)", now - HOUR, today, before,
+    ) >= LIMITS.runsPerVisitorHour) return { ok: false, reason: "visitor" };
+    this.sql.exec("INSERT INTO runs (id, visitor, at, calls) VALUES (?, ?, ?, 1)", id, today, now);
+    this.#clean(now);
+    return { ok: true };
+  }
+
+  #takeFetch(now, today, before, kind) {
+    if (this.#count(
+      "SELECT COUNT(*) AS n FROM hits WHERE at > ? AND kind = ? AND visitor IN (?, ?)", now - HOUR, kind, today, before,
+    ) >= LIMITS.fetchesPerVisitorHour) return { ok: false, reason: "visitor" };
+    this.sql.exec("INSERT INTO hits (kind, visitor, at) VALUES (?, ?, ?)", kind, today, now);
+    this.#clean(now);
+    return { ok: true };
+  }
+
+  #count(query, ...values) { return this.sql.exec(query, ...values).one().n; }
+
+  #clean(now) {
+    this.sql.exec("DELETE FROM runs WHERE at < ?", now - DAY);
+    this.sql.exec("DELETE FROM hits WHERE at < ?", now - DAY);
+    this.sql.exec("DELETE FROM salts WHERE day < ?", dayName(now - DAY));
+  }
 }
+
+async function digest(ip, salt) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salt + "|" + ip));
+  return [...new Uint8Array(bytes)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export default { fetch() { return new Response("not found", { status: 404 }); } };
