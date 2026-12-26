@@ -33,3 +33,21 @@ test('E22 only a real date is kept in what is sent', () => use({}, async (g) => 
   assert.doesNotMatch(html, /12-34-5678|1234-56-78|99\.99\.9999/);
   assert.match(html, /2026-12-26/); assert.match(html, /12-05-1980/);
 }));
+
+/* Every level draws the one below it ten times: 5 KB of text, a thousand million shapes. */
+const levels = (n, tag = 'use', space = '') => `<svg xmlns="${SVG}" xmlns:x="${SVG}" xmlns:xlink="http://www.w3.org/1999/xlink" width="100" height="100"><defs><g id="l0"><circle r="9" fill="red"/></g>${Array.from({ length: n }, (_, i) => `<g id="l${i + 1}">${`<${space}${tag} xlink:href="#l${i}" x="1"/>`.repeat(10)}</g>`).join('')}</defs><${space}use href="#l${n}"/></svg>`;
+const few = `<svg xmlns="${SVG}" width="100" height="100"><defs><g id="a"><circle cx="9" cy="9" r="9" fill="red"/></g><g id="b"><use href="#a"/><use href="#a" x="20"/></g></defs><use href="#b"/></svg>`;
+const heavy = `<svg xmlns="${SVG}" width="100" height="100"><g id="a">${'<path d="M1.234 5.678L90.12 34.56L7.89 1.23Z" fill="red" opacity=".5"/>'.repeat(24000)}</g>${'<use href="#a" x="1"/>'.repeat(20)}</svg>`;
+const plain = `<svg xmlns="${SVG}" width="100" height="100"><defs><circle id="a" cx="9" cy="9" r="9" fill="red"/></defs><use href="#a"/><use href="#a" x="30"/></svg>`;
+const patterns = `<svg xmlns="${SVG}" width="100" height="100"><defs><pattern id="p0" width="1" height="1" patternUnits="userSpaceOnUse"><circle r="1" fill="red"/></pattern>${Array.from({ length: 9 }, (_, i) => `<pattern id="p${i + 1}" width="90" height="90" patternUnits="userSpaceOnUse">${`<rect width="90" height="90" fill="url(#p${i})"/>`.repeat(10)}</pattern>`).join('')}</defs><rect width="100" height="100" fill="url(#p9)"/></svg>`;
+const striped = `<svg xmlns="${SVG}" width="100" height="100"><pattern id="p" width="9" height="9" patternUnits="userSpaceOnUse"><rect width="4" height="9" fill="red"/></pattern><rect width="100" height="100" fill="url(#p)"/></svg>`;
+for (const [name, svg, seen] of [['nine levels', levels(9), false], ['nine levels with a prefix', levels(9, 'use', 'x:'), false], ['a drawing within a drawing', `<svg xmlns="${SVG}" width="100" height="100"><image width="100" height="100" href="${data(levels(9))}"/></svg>`, false], ['two levels', few, false], ['one big part twenty times', heavy, true], ['patterns in patterns', patterns, false], ['one pattern', striped, true], ['a plain sprite', plain, true]]) {
+  test(`E25 a slow drawing is not drawn and the run ends: ${name}`, { timeout: 40000 }, () => use({ pages: { 'https://site.test/': doc('<img src="https://site.test/a.svg">') }, image: (r) => r.fulfill({ contentType: 'image/svg+xml', body: svg }) }, async (g) => {
+    const r = await Promise.race([g.run({ url: 'https://site.test/' }), new Promise((_, no) => setTimeout(no, 11000, new Error('the run did not end within 11 s')))]);
+    console.log(`E25 ${name}: ${r.wall} ms`);
+    assert.equal(r.error, null);
+    assert.ok(r.wall < 10000, `${r.wall} ms`);
+    assert.equal(g.on.images.length, 1);
+    assert.equal(Boolean(sent(g)[0].image), seen);
+  }));
+}

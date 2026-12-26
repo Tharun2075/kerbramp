@@ -323,17 +323,35 @@ class Engine extends EventTarget {
     this.publish(item, 'refused', why);
   }
 
+  /* A small drawing can repeat itself a thousand million times, and drawing it cannot be stopped once begun. It is
+     read here without being drawn: few repeats, none inside another, no drawing within a drawing. */
+  calm(text) {
+    const svg = new DOMParser().parseFromString(text, 'image/svg+xml'), all = Array.from(svg.getElementsByTagNameNS('*', 'use'));
+    if (svg.getElementsByTagName('parsererror').length || all.length > 20 || /data:image\/svg/i.test(new XMLSerializer().serializeToString(svg))) return false;
+    /* Patterns, masks and markers repeat things just as well. */
+    const parts = Array.from(svg.querySelectorAll('pattern,mask,marker')), ids = new Set(parts.map((p) => p.id));
+    const calls = (e) => Array.from(e.outerHTML.matchAll(/url\([^#)]*#([^"'&)\s]+)/gi)).filter((m) => ids.has(m[1])).length;
+    if (calls(svg.documentElement) > 20 || (parts.length > 1 && [...parts, ...svg.querySelectorAll('style')].some(calls))) return false;
+    return !all.some((use) => { for (let e = use.parentElement; e; e = e.parentElement) if (e.id && all.some((u) => Array.from(u.attributes).some((a) => a.localName === 'href' && a.value.trim() === '#' + e.id))) return true; return false; });
+  }
+
   /* ---- pictures for the model: JPEG, longest side 512, at most 60 KB ---- */
   async picture(address) {
-    let src = address, drop = null;
+    let src = address, drop = null, drawing = '';
     const own = this.sample && address.startsWith(location.origin + '/');
     if (!address.startsWith('data:image/')) {
       if (this.paste || !/^https?:/.test(address)) return null;
       const res = await fetch(own ? address : `/api/image?u=${encodeURIComponent(address)}`, { signal: AbortSignal.any([this.stop.signal, AbortSignal.timeout(6000)]) });
       if (!res.ok) return null;
-      src = drop = URL.createObjectURL(await res.blob());
+      const blob = await res.blob();
+      if (/svg/i.test(blob.type)) drawing = await blob.text();
+      src = drop = URL.createObjectURL(blob);
+    } else if (/^data:image\/svg/i.test(address)) {
+      const at = address.indexOf(','), body = decodeURIComponent(address.slice(at + 1));
+      drawing = /;\s*base64\s*$/i.test(address.slice(0, at)) ? new TextDecoder().decode(Uint8Array.from(atob(body), (x) => x.charCodeAt(0))) : body;
     }
     try {
+      if (drawing && !this.calm(drawing)) return null;
       const img = new Image();
       await Promise.race([new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = src; }), new Promise((_, no) => setTimeout(no, 4000))]);
       const w = img.naturalWidth || 300, h = img.naturalHeight || 150, k = Math.min(1, 512 / Math.max(w, h));
