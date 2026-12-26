@@ -31,3 +31,8 @@ test("S16 a fixed rule is sure only when one known word is the whole clue", () =
   }
   for (const href of ["https://www.facebook.com/shop", "https://m.facebook.com/shop", "https://in.linkedin.com/company/x"]) assert.equal(rule("link-name", `<a href="${href}"></a>`).confidence, "high", href);
 });
+
+test("S17 only a real date is kept; a number group in the shape of one is a phone number", () => {
+  for (const text of ["12-34-5678", "1234-56-78", "99.99.9999", "2026-13-01", "32/01/2026"]) assert.equal(scrubText(text), "[phone]", text);
+  for (const text of ["2026-12-26", "26.12.2026", "12/26/2026", "12-05-1980"]) assert.equal(scrubText(text), text);
+});

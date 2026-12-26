@@ -204,7 +204,7 @@
   function mask(s, n) {
     /* The numbers that draw a shape are no phone number, and neither is a date. */
     if (/^(d|points|viewbox|transform)$/i.test(n) && { d: /^\s*m[\d\s.,+\-mlhvcsqtaze]*$/i, points: /^[\d\s.,+\-e]*$/i, viewbox: /^[\d\s.,+\-e]*$/i, transform: /^\s*((matrix|translate|scale|rotate|skew[xy])\([\d\s.,+\-e]*\)[\s,]*)+$/i }[String(n).toLowerCase()].test(s)) return String(s);
-    return String(s).replace(/[^\s@"'<>:]+@[^\s@"'<>]+\.[a-z]{2,}/gi, '[email]').replace(/\+?\d[\d\s().-]{7,}\d/g, function (m) { return /^\d{4}([-.])\d{1,2}\1\d{1,2}$|^\d{1,2}([-.])\d{1,2}\2\d{4}$/.test(m) ? m : '[phone]'; }).replace(/data:[^"')\s]{20,}/g, 'data:[bytes]');
+    return String(s).replace(/[^\s@"'<>:]+@[^\s@"'<>]+\.[a-z]{2,}/gi, '[email]').replace(/\+?\d[\d\s().-]{7,}\d/g, function (m) { return /^(?:(?:19|20)\d\d([-.])(?:0?[1-9]|1[0-2])\1(?:0?[1-9]|[12]\d|3[01])|(?:0?[1-9]|[12]\d|3[01])([-.])(?:0?[1-9]|[12]\d|3[01])\2(?:19|20)\d\d)$/.test(m) ? m : '[phone]'; }).replace(/data:[^"')\s]{20,}/g, 'data:[bytes]');
   }
   function safeTag(el) {
     var c = bare(el);

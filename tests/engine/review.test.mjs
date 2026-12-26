@@ -26,3 +26,10 @@ test('E21 an attribute named like a built-in does not end the run', () => use({}
     assert.equal(r.done.fixes >= 1 && r.fixes.some((f) => f.rule === 'image-alt' && f.state === 'applied'), true, name);
   }
 }));
+
+test('E22 only a real date is kept in what is sent', () => use({}, async (g) => {
+  await g.run({ html: doc(['12-34-5678', '1234-56-78', '99.99.9999', '2026-12-26', '12-05-1980'].map((d, i) => `<button class="k${i}" data-note="${d}"></button>`).join('')) });
+  const html = sent(g).map((i) => i.html).join('');
+  assert.doesNotMatch(html, /12-34-5678|1234-56-78|99\.99\.9999/);
+  assert.match(html, /2026-12-26/); assert.match(html, /12-05-1980/);
+}));

@@ -4,8 +4,8 @@ import { decode } from "./markup.js";
 const EMAIL = /[\p{L}\p{N}._%+'-]+\s?@\s?[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
 const PHONE = /[+(\uff0b]?\p{Nd}(?:[\s().\-\/\u2010-\u2015\u00a0]{0,3}\p{Nd}){6,}/gu;
 
-// A date is no phone number.
-const DATE = /^(\d{4}([-\/.])\d{1,2}\2\d{1,2}|\d{1,2}([-\/.])\d{1,2}\3\d{4})$/;
+// A real date is no phone number; other groups of digits in that shape may be one.
+const DATE = /^(?:(?:19|20)\d\d([-\/.])(?:0?[1-9]|1[0-2])\1(?:0?[1-9]|[12]\d|3[01])|(?:0?[1-9]|[12]\d|3[01])([-\/.])(?:0?[1-9]|[12]\d|3[01])\2(?:19|20)\d\d)$/;
 // Numbers that draw a shape. They hold no personal data, and a model can tell an arrow from a cross by them.
 const DRAWN = /(\sd=|\s(?:points|viewBox)=|\stransform=)((?<=\sd=)(["'])m[\d\s.,+\-mlhvcsqtaze]*\3|(?<=[sx]=)(["'])[\d\s.,+\-e]*\4|(?<=\stransform=)(["'])(?:(?:matrix|translate|scale|rotate|skew[xy])\([\d\s.,+\-e]*\)[\s,]*)+\5)/gi;
 
