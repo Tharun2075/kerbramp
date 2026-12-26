@@ -33,7 +33,8 @@ What fits which rule:
 - empty-heading: setText only if the hint makes the words certain.
 
 Never write HTML in value. Never invent facts, names or numbers. Never write only "image", "button", "link" or a file name.
-If the item does not hold enough to be fairly sure, put it in needsHuman and say what a person must find out.
+A person checks every fix before it is used, so a careful draft helps. Words in class names, ids, link paths and nearby text are clues to what an element does: use them, with confidence "low".
+Only if nothing in the item says what the element is for, put it in needsHuman and say what a person must find out.
 "why" is one plain sentence for a person who does not write code. "confidence" is "high" only when the item itself proves the value.
 Answer with JSON only: {"fixes":[{"item":1,"op":"","name":"","value":"","why":"","confidence":"low"}],"needsHuman":[{"item":2,"why":""}]}`;
 
@@ -141,7 +142,11 @@ export async function askModels(env, country, page, issues, accept) {
     try {
       const answers = accept(parse(await ask(env, page, sent), sent));
       if (answers.size) return { model, answers };
-    } catch { /* out of quota, late or unreadable: the next one is tried */ }
+      console.log(`${model}: nothing usable for ${sent.length} items`);
+    } catch (error) {
+      // Out of quota, late or unreadable: the next one is tried. The log gets the reason, never the page.
+      console.log(`${model}: ${error instanceof SyntaxError ? "unreadable JSON" : String(error?.message).slice(0, 160)}`);
+    }
   }
   return null;
 }
