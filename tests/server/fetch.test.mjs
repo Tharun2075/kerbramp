@@ -1,7 +1,7 @@
 // S1 and S2: what the page and image routes refuse, cut and pass on.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { start, refused, Response, uuid, issue, call } from "./harness.mjs";
+import { start, refused, Response, uuid, issue, call, KEY } from "./harness.mjs";
 
 let app;
 before(async () => { app = await start(); });
@@ -49,15 +49,19 @@ test("S1 other callers get 403, no fetch and no slot is used", async () => {
   assert.equal((await (await app.counter()).rows("hits")).length, before);
 });
 
-test("S1 the 121st call in an hour is refused, page and image apart", async () => {
+test("S1 the 121st page and the 601st picture in an hour are refused, apart from each other and not for our own test key", async () => {
   const ip = app.ip();
   app.world.site = () => html("<p>hi</p>");
   for (let i = 0; i < 120; i++) assert.equal((await app.get("page", "https://public.test/", { ip })).status, 200);
   const fetches = app.world.calls.length;
   await refused(await app.get("page", "https://public.test/", { ip }), 429, "rate_limited");
   assert.equal(app.world.calls.length, fetches);
+  const page = { "sec-fetch-site": "same-origin", "sec-fetch-dest": "empty" }, headers = { ...page, "x-kr-key": KEY };
+  assert.equal((await app.get("page", "https://public.test/", { ip, headers })).status, 200);
+  await refused(await app.get("page", "https://public.test/", { ip, headers: { ...page, "x-kr-key": "wrong" } }), 429, "rate_limited");
   app.world.site = () => html("GIF89a", "image/gif");
-  assert.equal((await app.get("image", "https://public.test/a.gif", { ip })).status, 200);
+  for (let i = 0; i < 600; i++) assert.equal((await app.get("image", "https://public.test/a.gif", { ip })).status, 200);
+  await refused(await app.get("image", "https://public.test/a.gif", { ip }), 429, "rate_limited");
 });
 
 test("S2 a normal page arrives as it is, with its final address", async () => {

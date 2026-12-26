@@ -12,7 +12,8 @@ export const LIMITS = {
   runsPerDay: 300,
   callsPerRun: 8,
   runWindow: 10 * MINUTE,
-  fetchesPerVisitorHour: 120,
+  // Several people can share one office or college address, so pictures get more room than pages.
+  fetchesPerVisitorHour: { page: 120, image: 600 },
   fetchesPerDay: { page: 1500, image: 6000 },
 };
 
@@ -49,7 +50,7 @@ export class Counter extends DurableObject {
     // No await below this line.
     return kind === "run"
       ? this.#takeRun(now, today, before, String(run), skipVisitor === true)
-      : this.#takeFetch(now, today, before, kind);
+      : this.#takeFetch(now, today, before, kind, skipVisitor === true);
   }
 
   #salt(day) {
@@ -83,13 +84,13 @@ export class Counter extends DurableObject {
     return { ok: true };
   }
 
-  #takeFetch(now, today, before, kind) {
+  #takeFetch(now, today, before, kind, skipVisitor) {
     const day = dayName(now);
     const total = this.sql.exec("SELECT n FROM totals WHERE day = ? AND kind = ?", day, kind).toArray()[0]?.n ?? 0;
     if (total >= LIMITS.fetchesPerDay[kind]) return { ok: false, reason: "day" };
-    if (this.#count(
+    if (!skipVisitor && this.#count(
       "SELECT COUNT(*) AS n FROM hits WHERE at > ? AND kind = ? AND visitor IN (?, ?)", now - HOUR, kind, today, before,
-    ) >= LIMITS.fetchesPerVisitorHour) return { ok: false, reason: "visitor" };
+    ) >= LIMITS.fetchesPerVisitorHour[kind]) return { ok: false, reason: "visitor" };
     this.sql.exec("INSERT INTO hits (kind, visitor, at) VALUES (?, ?, ?)", kind, today, now);
     this.sql.exec("INSERT INTO totals (day, kind, n) VALUES (?, ?, 1) ON CONFLICT (day, kind) DO UPDATE SET n = n + 1", day, kind);
     this.#clean(now);
