@@ -184,7 +184,7 @@ class Engine extends EventTarget {
         send: { id: String(++this.ids), srcIndex: hit.idx, rule: hit.rule, selector: hit.selector || 'html', hash, html: cut(d.html, 2000), context: cut(d.context, 490), image: null } };
     }))).then(async (list) => {
       const first = new Map(), issues = [];
-      for (const i of list.filter(Boolean)) {
+      for (const i of await this.joined(list.filter(Boolean))) {
         const lead = i.d.same && first.get(i.d.same);
         if (lead) { lead.twins.push(i); continue; }
         if (i.d.same) first.set(i.d.same, i);
@@ -192,9 +192,19 @@ class Engine extends EventTarget {
       }
       issues.sort((a, b) => b.twins.length - a.twins.length); /* the answers that help most elements first */
       const pictures = issues.filter((i) => i.image).slice(0, IMAGES * 5);
-      await this.wait(Promise.all(pictures.map(async (i) => { i.send.image = await this.picture(i.image).catch(() => null); })));
+      await this.wait(Promise.all(pictures.map(async (i) => { i.send.image = await this.picture(i.image).catch(() => null) || (i.d.spare ? await this.picture(i.d.spare).catch(() => null) : null); })));
       return issues;
     });
+  }
+
+  /* The browser makes several links of one that is never closed. A copy with nothing in it takes the answer of a copy that holds something. */
+  async joined(list) {
+    const links = list.filter((i) => i.hit.rule === 'link-name' && i.d.same), hollow = (i) => i.d.html.slice(i.d.tag.length).trim() === '</a>';
+    const pairs = links.filter(hollow).flatMap((i) => links.filter((o) => !hollow(o) && o.d.tag === i.d.tag && o.d.round === i.d.round).map((o) => [i, o]));
+    if (!pairs.length) return list;
+    const nodes = (await import('./patch.js')).sourceElements(this.source), at = (i) => nodes[i.hit.idx]?.tagName === 'a' ? nodes[i.hit.idx].sourceCodeLocation?.startOffset : undefined;
+    for (const [i, o] of pairs) if (at(i) !== undefined && at(i) === at(o)) i.d.same = o.d.same;
+    return [...list.filter((i) => !hollow(i)), ...list.filter(hollow)]; /* the copy that holds something is asked about */
   }
 
   /* The issues of one element stay together; small packs, so that answers land early. */
@@ -323,17 +333,80 @@ class Engine extends EventTarget {
     this.publish(item, 'refused', why);
   }
 
+  /* A small drawing can repeat itself a thousand million times, and drawing it cannot be stopped once begun. It is
+     read here without being drawn: at most 20 references in all, and whatever is referred to holds none, in itself,
+     in its parts or in what it stands in (parts take on its colours). A gradient draws nothing, so it may name another.
+     What cannot be read for certain is not drawn. */
+  calm(text) {
+    const svg = new DOMParser().parseFromString(text, 'image/svg+xml'), all = [...svg.querySelectorAll('*')], ids = new Map();
+    if (svg.getElementsByTagName('parsererror').length || all.length > 50000 || /<\?xml-stylesheet/i.test(text)) return false;
+    const plain = (s) => s.replace(/[\t\n\r]/g, '').replace(/(%[0-9a-f]{2})+/gi, (m) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(Uint8Array.from(m.slice(1).split('%'), (x) => parseInt(x, 16)))).trim();
+    for (const e of all) if (e.id) { const id = e.id.trim(), l = ids.get(id); if (/["'%\t\n\r\ufffd]/.test(id) || id.length > 200) return false; if (l) l.push(e); else ids.set(id, [e]); }
+    /* Every # that is followed by an id of this drawing is a reference, wherever it is written. */
+    const named = function* (s) {
+      for (const { index, input } of plain(s).matchAll(/#/g)) {
+        const rest = input.slice(index + 1, index + 300), to = [...new Set([/$/, /["']/, /;/, /\)/, /[\s"');,]/].map((end) => rest.split(end)[0].trim()))].flatMap((x) => ids.get(x) || []);
+        if (to.length) yield to;
+      }
+    };
+    const any = (s) => !named(s).next().done, foreign = (s) => /data:(?!image\/(png|jpe?g|gif|webp|avif|bmp)[;,]|font\/|application\/[\w-]*font)/i.test(plain(s));
+    const gradient = (e) => /^(linear|radial)Gradient$/.test(e.localName), parts = new Set(), refs = [];
+    let count = 0;
+    const note = (s, holders) => {
+      for (const to of named(s)) {
+        if (++count > 20) return false;
+        const drawn = to.filter((e) => !gradient(e));
+        drawn.forEach((e) => parts.add(e));
+        for (const h of holders) if (drawn.length || !gradient(h)) refs.push([h, drawn]);
+        if (parts.size > 100 || refs.length > 2000) return false;
+      }
+      return true;
+    };
+    const read = (rules, deep = 0) => deep < 6 && [...rules].every((r) => {
+      if (!any(r.cssText)) return true;
+      if (r.selectorText) return !r.cssRules.length && !/[&:]/.test(r.selectorText) && note(r.cssText, [...svg.querySelectorAll(r.selectorText)]);
+      return [CSSMediaRule, CSSSupportsRule, CSSLayerBlockRule].some((k) => r instanceof k) && read(r.cssRules, deep + 1);
+    });
+    for (const e of all) {
+      const moves = /^(set|animate)/.test(e.localName);
+      for (const { localName, value } of e.attributes) {
+        /* A code for a letter can hide a reference, and a movement can give one to another element. */
+        if ((value.includes('\\') && value.includes('(')) || foreign(value) || (moves && (any(value) || /^(class|style|id|(\w+:)?href)$/i.test(value.trim())))) return false;
+        if (localName !== 'id' && !note(value, [e])) return false;
+      }
+      if (e.localName !== 'style') continue;
+      if (/\\|@import/i.test(e.textContent) || foreign(e.textContent)) return false;
+      const sheet = new CSSStyleSheet();
+      try { sheet.replaceSync(e.textContent); if (!read(sheet.cssRules)) return false; } catch { return false; }
+    }
+    if (refs.some(([h]) => [...parts].some((p) => p.contains(h) || h.contains(p)))) return false;
+    /* A part is drawn at most once for every shape and point of what refers to it. */
+    const known = new Map(), size = (e) => { if (!known.has(e)) known.set(e, (e.outerHTML.match(/<|\d+/g) || []).length); return known.get(e); }, sum = (l) => l.reduce((n, e) => n + size(e), 0);
+    const heavy = refs.filter(([, to]) => to.length);
+    let work = 0;
+    return heavy.every((ref) => (work += sum(ref[1]) * (size(ref[0]) + heavy.reduce((n, o) => n + (o !== ref && ref[0].contains(o[0]) ? sum(o[1]) : 0), 0))) < 5e7);
+  }
+
   /* ---- pictures for the model: JPEG, longest side 512, at most 60 KB ---- */
   async picture(address) {
-    let src = address, drop = null;
+    let src = address, drop = null, drawing = '';
     const own = this.sample && address.startsWith(location.origin + '/');
     if (!address.startsWith('data:image/')) {
       if (this.paste || !/^https?:/.test(address)) return null;
       const res = await fetch(own ? address : `/api/image?u=${encodeURIComponent(address)}`, { signal: AbortSignal.any([this.stop.signal, AbortSignal.timeout(6000)]) });
       if (!res.ok) return null;
-      src = drop = URL.createObjectURL(await res.blob());
+      const blob = await res.blob();
+      if (/svg/i.test(blob.type)) drawing = await blob.text(); else src = drop = URL.createObjectURL(blob);
+    } else if (/^data:image\/svg/i.test(address)) {
+      const at = address.indexOf(','), body = decodeURIComponent(address.slice(at + 1));
+      drawing = /;\s*base64\s*$/i.test(address.slice(0, at)) ? new TextDecoder().decode(Uint8Array.from(atob(body), (x) => x.charCodeAt(0))) : body;
     }
     try {
+      if (drawing) {
+        drawing = drawing.replace(/^\s*<\?xml\s[^>]*\?>/, ''); /* what is drawn is the text that was read, in one encoding */
+        if (!this.calm(drawing)) return null;
+        src = drop = URL.createObjectURL(new Blob([drawing], { type: 'image/svg+xml;charset=utf-8' }));
+      }
       const img = new Image();
       await Promise.race([new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = src; }), new Promise((_, no) => setTimeout(no, 4000))]);
       const w = img.naturalWidth || 300, h = img.naturalHeight || 150, k = Math.min(1, 512 / Math.max(w, h));

@@ -24,7 +24,14 @@ export function readElement(html) {
 }
 
 export const visibleText = (inner) =>
-  tidy(inner.replace(/<!--[\s\S]*?(-->|$)/g, " ").replace(/<(script|style)\b[\s\S]*?(<\/\1\s*>|$)/gi, " ").replace(/<[^>]*(>|$)/g, " "));
+  tidy(inner.replace(/<!--[\s\S]*?(-->|$)/g, " ").replace(/<(script|style|template)\b[\s\S]*?(<\/\1\s*>|$)/gi, " ").replace(/<[^>]*(>|$)/g, " "));
+
+// The words of an element, only when the page says that the browser shows the same ones. Text hidden from screen readers is not part of them.
+export function provenText({ inner }, context) {
+  const code = visibleText(inner.replace(/<(\w+)\b[^>]*\baria-hidden=["']?true[^>]*>[^<]*<\/\1\s*>/gi, " ")), bare = (text) => text.replace(/[\s"']+/g, "");
+  const seen = /words shown: "([^"]*)"/.exec(context ?? "")?.[1];
+  return seen !== undefined && bare(tidy(seen)) === bare(code) ? code : "";
+}
 
 const FOCUSABLE = new Set(["button", "input", "select", "textarea", "summary", "iframe"]);
 export const takesLabel = ({ tag, attrs }) => FOCUSABLE.has(tag) || (tag === "a" && "href" in attrs) || Boolean(attrs.role);

@@ -100,9 +100,9 @@ test("colour answers must reach the ratio the finding asks for", () => {
 });
 
 test("what a rule can work out is not asked: a colour, a level, the words shown", async () => {
-  const button = issue({ id: "n1", rule: "label-content-name-mismatch", html: '<button aria-label="Listen to The Catch Up podcast"><i></i> Listen <b>28:15</b></button>', context: "" });
+  const button = issue({ id: "n1", rule: "label-content-name-mismatch", html: '<button aria-label="Listen to The Catch Up podcast"><i></i> Listen <b>28:15</b></button>', context: 'words shown: "Listen 28:15"' });
   const colour = issue({ id: "c1", rule: "color-contrast", html: "<p>Hi</p>", context: 'text #999999 on #ffffff, contrast 2.8, needs 4.5, nearest passing text colour #767676; text near it: "Hi"' });
-  const same = issue({ id: "n2", rule: "label-content-name-mismatch", html: '<a href="/x" aria-label="More news">News <b>more</b></a>', context: "" });
+  const same = issue({ id: "n2", rule: "label-content-name-mismatch", html: '<a href="/x" aria-label="More news">News <b>more</b></a>', context: 'words shown: "News more"' });
   const fine = issue({ id: "n3", rule: "label-content-name-mismatch", html: '<button aria-label="Listen to the podcast"><span>Listen</span><span aria-hidden="true">28:15</span></button>', context: "" });
   app.world.calls.length = 0;
   app.world.gemini = app.world.ai = () => aiSays({ fixes: [], needsHuman: [] });

@@ -202,9 +202,19 @@
     return h.slice(-end.length) === end ? h.slice(0, -end.length) : h;
   }
   function mask(s, n) {
-    /* The numbers that draw a shape are no phone number, and neither is a date. */
-    if ({ d: /^\s*m[\d\s.,+\-mlhvcsqtaze]*$/i, points: /^[\d\s.,+\-e]*$/i, viewbox: /^[\d\s.,+\-e]*$/i, transform: /^\s*((matrix|translate|scale|rotate|skew[xy])\([\d\s.,+\-e]*\)[\s,]*)+$/i }[String(n).toLowerCase()]?.test(s)) return String(s);
-    return String(s).replace(/[^\s@"'<>:]+@[^\s@"'<>]+\.[a-z]{2,}/gi, '[email]').replace(/\+?\d[\d\s().-]{7,}\d/g, function (m) { return /^\d{4}([-.])\d{1,2}\1\d{1,2}$|^\d{1,2}([-.])\d{1,2}\2\d{4}$/.test(m) ? m : '[phone]'; }).replace(/data:[^"')\s]{20,}/g, 'data:[bytes]');
+    s = String(s);
+    /* The numbers that draw a shape are no phone number, and neither is a date. Five digits in a row before any decimal point draw nothing. */
+    if (/^(d|points|viewbox|transform)$/i.test(n) && !/(^|[^\d.])\d{5}/.test(s) && { d: /^\s*m[\d\s.,+\-mlhvcsqtaze]*$/i, points: /^[\d\s.,+\-e]*$/i, viewbox: /^[\d\s.,+\-e]*$/i, transform: /^\s*((matrix|translate|scale|rotate|skew[xy])\([\d\s.,+\-e]*\)[\s,]*)+$/i }[String(n).toLowerCase()].test(s)) return String(s);
+    return String(s).replace(/[^\s@"'<>:]+@[^\s@"'<>]+\.[a-z]{2,}/gi, '[email]').replace(/\+?\d[\d\s().-]{7,}\d/g, function (m) { return /^(?:(?:19|20)\d\d([-.])(?:0?[1-9]|1[0-2])\1(?:0?[1-9]|[12]\d|3[01])|(?:0?[1-9]|[12]\d|3[01])([-.])(?:0?[1-9]|[12]\d|3[01])\2(?:19|20)\d\d)$/.test(m) ? m : '[phone]'; }).replace(/data:[^"')\s]{20,}/g, 'data:[bytes]');
+  }
+  /* The same for a piece of code: only a drawing attribute inside a tag is read as a drawing. */
+  function maskCode(html) {
+    return html.replace(/<[a-z](?:"[^"]*"|[^">])*>|[^<]+|</gi, function (part) {
+      return part[0] !== '<' ? mask(part) : part.split(/(\s(?:d|points|viewBox|transform)="[^"]*")/i).map(function (s, i) {
+        var at = s.indexOf('"') + 1;
+        return i % 2 ? s.slice(0, at) + mask(s.slice(at, -1), s.slice(1, at - 2)) + '"' : mask(s);
+      }).join('');
+    });
   }
   function safeTag(el) {
     var c = bare(el);
@@ -256,6 +266,22 @@
     }
     return '';
   }
+  /* The words on it that the browser really shows, in the order of the code. */
+  function wordsShown(el) {
+    for (var walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), t = [], n; (n = walk.nextNode());) {
+      var home = n.parentElement;
+      if (!n.data.trim() || home.closest('[aria-hidden="true"]') || home.closest('svg title,svg desc,svg metadata,svg defs,svg symbol')) continue;
+      var r = document.createRange(), s = getComputedStyle(home);
+      r.selectNodeContents(n);
+      if (r.getClientRects().length && parseFloat(s.fontSize) > 0 && axe.commons.dom.isVisibleOnScreen(home)) t.push(n.data);
+    }
+    return squash(t.join(' ')).replace(/"/g, "'");
+  }
+  /* The classes of the two elements around it, no further than its list item. */
+  function around(el) {
+    for (var e = el.parentElement, i = 0, t = []; e && i < 2; e = e.localName === 'li' ? null : e.parentElement, i++) t.push(squash(getA(e, 'class') || ''));
+    return squash(t.join(' '));
+  }
   function describe(a) {
     return a.items.map(function (it) {
       var el = els[it.idx];
@@ -263,25 +289,31 @@
       var tag = safeTag(el), inner = /^(html|body|head)$/.test(el.localName) ? '' : el.innerHTML.slice(0, 6000)
         .replace(/(<textarea[^>]*>)[\s\S]*?(<\/textarea>)/gi, '$1$2').replace(/\svalue=("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
       /* Elements with the same key can share one answer: same colours, or the same code with the same picture or address. */
-      var c = [], pair = orphanLabel(el), d = contrast[it.idx], same = '';
+      var c = [], pair = orphanLabel(el), d = contrast[it.idx], same = '', round = null; /* a text only for a link without words or a picture */
       if (it.rule === 'color-contrast' && d && d.fgColor && d.bgColor) {
         var want = parseFloat(d.expectedContrastRatio) || need(el);
         same = [d.fgColor, d.bgColor, want].join(' ');
         c.push('text ' + d.fgColor + ' on ' + d.bgColor + ', contrast ' + d.contrastRatio + ', needs ' + want + ', nearest passing text colour ' + nearest(rgb(d.fgColor), backs(el, rgb(d.bgColor)), want, faded(el)));
       }
+      if (it.rule === 'label-content-name-mismatch') { var words = withTree(function () { return wordsShown(el); }); if (words.length <= 200) c.push('words shown: "' + words + '"'); }
       if (it.rule === 'heading-order') { var hb = headingBefore(el); c.push('previous heading level: ' + (hb || 'none') + ', suggested level: h' + Math.min(6, hb + 1)); }
       if (pair >= 0) c.push('unattached label right before it: "' + squash(els[pair].textContent).slice(0, 80) + '" (answer setAttr id to join them)');
       if (getA(el, 'placeholder')) c.push('placeholder: "' + getA(el, 'placeholder').slice(0, 80) + '"');
-      if (/^(image-alt|link-name|input-image-alt)$/.test(it.rule) && el.matches('[src],[href]') && el.outerHTML.length < 200000) same = el.outerHTML;
+      if (/^(image-alt|link-name|input-image-alt)$/.test(it.rule) && el.matches('[src],[href]') && el.outerHTML.length < 200000) same = squash(el.outerHTML);
+      /* A link without words or a picture may get its icon from a class around it, so that is told and is part of the key. */
+      if (it.rule === 'link-name' && !el.querySelector('img,svg') && !squash(el.textContent)) {
+        round = around(el);
+        if (round) c.push('class around it: "' + round.slice(0, 80) + '"');
+        if (same) same += ' ' + round;
+      }
       var link = el.closest('a[href]');
       if (link) c.push('link goes to: ' + (getA(link, 'href') || '').split(/[?#]/)[0].slice(0, 100)); /* what follows ? or # can hold private codes */
       if (it.last) c.push('last try failed: ' + String(it.last).slice(0, 120));
       c.push('text near it: "' + near(el).slice(0, 220) + '"');
       var pic = /^(link|button)-name$/.test(it.rule) && el.querySelector('img:not([alt])');
-      /* Links to one address with nothing in them get one name, as an unclosed link that the browser copied does. */
-      if (it.rule === 'link-name' && el.matches('[href]') && !el.querySelector('img,svg') && !squash(el.textContent)) same = el.cloneNode(false).outerHTML;
-      return { idx: it.idx, part: it.rule === 'listitem' ? between(el) : '', quiet: it.rule === 'image-alt' ? mask(beside(el)).slice(0, 80) : '', picture: pic && order.has(pic) ? order.get(pic) : -1, tag: tag, same: same && it.rule + ' ' + (it.last || '') + ' ' + same, html: cut(tag + mask(inner) + (el.localName === 'html' ? '' : '</' + el.localName + '>'), 2000),
-        context: mask(c.join('; ')).slice(0, 490), pair: pair, img: el.localName === 'img' ? late(el) || String(el.currentSrc || el.src || '').slice(0, 200000) : '' };
+      var shown = el.localName === 'img' ? String(el.currentSrc || el.src || '').slice(0, 200000) : '';
+      return { idx: it.idx, part: it.rule === 'listitem' ? between(el) : '', quiet: it.rule === 'image-alt' ? mask(beside(el)).slice(0, 80) : '', picture: pic && order.has(pic) ? order.get(pic) : -1, tag: tag, round: round, same: same && it.rule + ' ' + (it.last || '') + ' ' + same, html: cut(tag + maskCode(inner) + (el.localName === 'html' ? '' : '</' + el.localName + '>'), 2000),
+        context: mask(c.join('; ')).slice(0, 490), pair: pair, img: el.localName === 'img' ? late(el) || shown : '', spare: late(el) && /^data:/.test(shown) ? shown : '' };
     });
   }
 

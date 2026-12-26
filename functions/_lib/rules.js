@@ -1,5 +1,5 @@
 // Repairs without a model. Plain word lists and arithmetic; anything else goes to a person.
-import { decode, readElement, tidy, visibleText } from "./markup.js";
+import { decode, provenText, readElement, tidy, visibleText } from "./markup.js";
 import { scrubText } from "./scrub.js";
 import { contrast, findPair, parseColour, readable, toHex } from "./colour.js";
 import { LANG, checkPatch, isPicture } from "./patches.js";
@@ -19,7 +19,7 @@ const FIELD_WORDS = {
   comment: "Comment", comments: "Comments", address: "Address", street: "Street", city: "City", zip: "Postal code",
   postcode: "Postal code", postal: "Postal code", country: "Country", state: "State", date: "Date", time: "Time",
   birthday: "Date of birth", dob: "Date of birth", age: "Age", company: "Company", subject: "Subject", url: "Web address",
-  website: "Website", amount: "Amount", quantity: "Quantity", qty: "Quantity", number: "Number", doctor: "Doctor",
+  website: "Website", phonenumber: "Phone number", companyname: "Company name", amount: "Amount", quantity: "Quantity", qty: "Quantity", number: "Number", doctor: "Doctor",
   service: "Service", department: "Department",
 };
 const FIELD_TYPES = {
@@ -45,6 +45,33 @@ function lookUp(words, hints) {
   return "";
 }
 
+// Words that say what kind of thing it is, never what it does.
+const PLAIN = new Set(["btn", "button", "icon", "ico", "fa", "fas", "far", "js", "open", "toggle", "input", "field", "primary", "secondary", "bi", "modal"]);
+// Beside a direction these say nothing more; "nav-arrow" is not a menu.
+const ARROW = new Set(["arrow", "slick"]), WAYS = new Set(["Next", "Previous", "Back"]);
+
+// Sure only when all clues together hold one known word and that word is the whole of a clue: "no-print" is not "Print".
+function sure(words, hints, known) {
+  const found = new Set();
+  let whole = false;
+  for (const hint of hints) {
+    const parts = pieces(hint);
+    let here = 0, rest = 0;
+    for (let i = 0; i < parts.length; i++) {
+      const pair = parts[i] + (parts[i + 1] ?? "");
+      if (Object.hasOwn(words, pair)) { found.add(words[pair]); here++; if (pair !== parts[i]) i++; }
+      else if (Object.hasOwn(words, parts[i])) { found.add(words[parts[i]]); here++; }
+      else if (!PLAIN.has(parts[i]) && !(ARROW.has(parts[i]) && WAYS.has(known))) rest++;
+    }
+    if (here && !rest) whole = true;
+  }
+  return whole && found.size === 1 && found.has(known);
+}
+
+// Words for people, not a code such as "btn-01", "nav-link" or "0". A hyphen is one of theirs only after a capital, or in a script without them.
+const wording = (text) => /\s/.test(text) ? /[\p{L}\p{M}]{2}/u.test(text) : text === "24/7" || /^(?:\p{L}-)?[\p{L}\p{M}'\u2019]+[.\u2026!?:*]*$/u.test(text)
+  || (/^[\p{Lu}\p{Lo}][\p{L}\p{M}'\u2019]*(?:-[\p{L}\p{M}'\u2019]+)+[.\u2026!?:*]*$/u.test(text) && !pieces(text).some((part) => PLAIN.has(part)));
+
 // Text an author wrote for people. Anything with personal data in it is not used.
 function said(value) {
   const text = tidy(value ?? "");
@@ -58,10 +85,14 @@ const person = (why) => ({ person: why });
 
 function button(issue, element) {
   const { attrs } = element;
-  if (said(attrs.title)) return fix(attr("aria-label", said(attrs.title)), "This button has no name. A fixed rule reused its title.", "high");
-  const known = lookUp(BUTTON_WORDS, [attrs.name, attrs.id, attrs.class, issue.html.slice(0, 600).replace(/^<[^>]*>/, "")]);
+  const title = said(attrs.title), reused = "This button has no name. A fixed rule reused its title.";
+  if (wording(title)) return fix(attr("aria-label", title), reused, "high");
+  const own = [attrs.name, attrs.id, attrs.class], inside = issue.html.slice(0, 600).replace(/^<[^>]*>/, "");
+  const known = lookUp(BUTTON_WORDS, [...own, inside]);
+  if (!known && title) return fix(attr("aria-label", title), reused);
+  const classes = Array.from(inside.matchAll(/\sclass=["']?([^"'>]*)/gi), (m) => m[1]);
   return known
-    ? fix(attr("aria-label", known), "This button has no name. A fixed rule took one from the page's own code; check that it fits.", "high")
+    ? fix(attr("aria-label", known), "This button has no name. A fixed rule took one from the page's own code; check that it fits.", sure(BUTTON_WORDS, [...own, ...classes], known) ? "high" : "low")
     : person("This button has no name and the code gives no hint. Someone must say what it does.");
 }
 
@@ -72,17 +103,20 @@ function field(issue, element) {
     const slug = beside.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30);
     return fix(attr("id", `field-${slug ? `${slug}-` : ""}${issue.srcIndex}`), "The label beside this field is not joined to it. A fixed rule gave the field an id so the two can be joined.", "high");
   }
-  const known = said(beside) || said(attrs.placeholder) || lookUp(FIELD_WORDS, [attrs.name, attrs.id, attrs.autocomplete]) ||
-    (Object.hasOwn(FIELD_TYPES, attrs.type?.toLowerCase() ?? "") ? FIELD_TYPES[attrs.type.toLowerCase()] : "");
+  const hints = [attrs.name, attrs.id, attrs.autocomplete], typed = said(attrs.placeholder);
+  const written = said(beside) || (wording(typed) ? typed : ""), word = lookUp(FIELD_WORDS, hints);
+  const type = Object.hasOwn(FIELD_TYPES, attrs.type?.toLowerCase() ?? "") ? FIELD_TYPES[attrs.type.toLowerCase()] : "";
+  const known = written || word || type || typed;
+  const proven = written || (word ? sure(FIELD_WORDS, hints, word) || word === type : type && type !== FIELD_TYPES.color);
   return known
-    ? fix(attr("aria-label", known), "This field has no label. A fixed rule took one from the page's own code; check that it fits.", known === FIELD_TYPES.color ? "low" : "high")
+    ? fix(attr("aria-label", known), "This field has no label. A fixed rule took one from the page's own code; check that it fits.", proven ? "high" : "low")
     : person("This field has no label and the code gives no hint. Someone must say what belongs here.");
 }
 
 function link(issue, element) {
   const { attrs } = element;
   const why = "This link has no name. A fixed rule took one from where it leads; check that it fits.";
-  if (said(attrs.title)) return fix(attr("aria-label", said(attrs.title)), "This link has no name. A fixed rule reused its title.", "high");
+  if (said(attrs.title)) return fix(attr("aria-label", said(attrs.title)), "This link has no name. A fixed rule reused its title.", wording(said(attrs.title)) ? "high" : "low");
   const href = tidy(attrs.href ?? "");
   if (/^mailto:/i.test(href)) return fix(attr("aria-label", "Send an email"), why, "high");
   if (/^tel:/i.test(href)) return fix(attr("aria-label", "Call us"), why, "high");
@@ -91,7 +125,10 @@ function link(issue, element) {
   if (url && /^https?:$/.test(url.protocol) && href && !href.startsWith("#")) {
     const host = url.hostname.replace(/^www\./, "");
     const site = host.split(".").slice(-2)[0];
-    if (host !== "page.invalid" && Object.hasOwn(SITES, site)) return fix(attr("aria-label", SITES[site]), why, "high");
+    if (host !== "page.invalid" && Object.hasOwn(SITES, site)) {
+      // The site itself, its phone version or a language of it. Any other name in front belongs to someone else.
+      return fix(attr("aria-label", SITES[site]), why, new RegExp(`^((m|mobile|web|[a-z]{2}(-[a-z]{2})?)\\.)?${site}\\.com$`).test(host) ? "high" : "low");
+    }
     if (url.pathname === "/" && host === "page.invalid") return fix(attr("aria-label", "Home"), why, "high");
     let last = url.pathname.split("/").filter(Boolean).pop() ?? "";
     try { last = decodeURIComponent(last); } catch { /* keep it as written */ }
@@ -131,11 +168,12 @@ function language(page) {
 
 // The name read out must hold the words shown, or someone who says what they see cannot press it.
 function spoken(issue, element) {
-  // Text the author hid from screen readers is not part of what must be spoken.
-  const shown = visibleText(element.inner.replace(/<(\w+)\b[^>]*\baria-hidden=["']?true[^>]*>[^<]*<\/\1\s*>/gi, " "));
+  const shown = provenText(element, issue.context);
   const now = tidy(element.attrs["aria-label"] ?? "");
   if (shown && now.toLowerCase().includes(shown.toLowerCase())) return person("The name read out already holds the words shown. Someone should check whether this needs a change.");
   if (!shown || !now || element.attrs["aria-labelledby"]) return person("The name read out does not hold the words shown. Someone must choose it.");
+  // What is hidden or drawn cannot be told from words shown here, and a lone symbol is not a word.
+  if (/<svg\b|<[^>]*\b(?:hidden|style)\b/i.test(element.inner) || !/[\p{L}\p{M}]{2}|\p{N}/u.test(shown)) return person("The name read out does not hold the words shown, and the code does not prove which words are seen. Someone must choose it.");
   const known = new Set(pieces(shown));
   return fix(attr("aria-label", pieces(now).every((word) => known.has(word)) ? shown : `${shown}, ${now}`),
     "The name read out left out words that are shown. A fixed rule put the shown words first and kept the old name.", "high");

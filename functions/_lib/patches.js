@@ -1,5 +1,5 @@
 // The gate every suggestion passes. A patch is data: one attribute, text, colour or heading tag.
-import { readElement, takesLabel, tidy, visibleText } from "./markup.js";
+import { provenText, readElement, takesLabel, tidy, visibleText } from "./markup.js";
 import { contrast, findPair, parseColour } from "./colour.js";
 
 const ATTRIBUTES = ["alt", "aria-label", "lang", "title", "for", "id"];
@@ -48,6 +48,8 @@ export function checkPatch(issue, patch) {
     }
     if (name === "aria-label") {
       if (!takesLabel(element)) return null;
+      // Hidden words must not be read out, so what the page cannot prove goes to a person.
+      if (issue.rule === "label-content-name-mismatch" && !provenText(element, issue.context)) return "person";
       const shown = visibleText(element.inner);
       if (shown && !value.toLowerCase().includes(shown.toLowerCase())) return null;
     }
