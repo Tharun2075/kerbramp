@@ -1,6 +1,6 @@
 // Asks a model for repairs: Gemini where its terms allow it, else Workers AI. Every answer is
 // data from outside: it is parsed here and still has to pass checkPatch before anyone sees it.
-import { scrubMarkup, scrubText } from "./scrub.js";
+import { scrubHint, scrubMarkup, scrubText } from "./scrub.js";
 import { isPicture } from "./patches.js";
 
 const TIME_LIMIT = 12_000;
@@ -56,7 +56,7 @@ const ANSWER_SCHEMA = {
 const question = (page, issues) => JSON.stringify({
   page: { title: scrubText(page.title), lang: scrubText(page.lang) },
   items: issues.map((issue, i) => ({
-    item: i + 1, rule: issue.rule, html: scrubMarkup(issue.html), hint: scrubText(issue.context),
+    item: i + 1, rule: issue.rule, html: scrubMarkup(issue.html), hint: scrubHint(issue.context),
   })),
 });
 

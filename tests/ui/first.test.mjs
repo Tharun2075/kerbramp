@@ -1,0 +1,67 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { kit, run, ended, tabTo, wide, phone } from "./kit.mjs";
+let k, full; const example = JSON.parse(await readFile(new URL("../fixtures/results.example.json", import.meta.url)));
+const none = { axe: "4.14.1", ruleSet: "WCAG 2.0 and 2.1 levels A and AA", updated: null, lastRealRun: null, pages: [] };
+before(async () => { [k, full] = await Promise.all([kit(none), kit(example)]); });
+after(() => Promise.all([k.close(), full.close()]));
+
+test("U1 a sample run by keyboard, focus visible, counts announced", async () => {
+  const p = await k.open();
+  assert.ok(await tabTo(p, "#u") < 6, "the address box comes early"); await tabTo(p, "[data-sample='1']");
+  await p.keyboard.press("Enter"); await ended(p);
+  const said = (await p.evaluate(() => window.said)).join(" | ");
+  assert.match(said, /10 automatic checks fail/); assert.match(said, /6 automatic checks fail, down from 10/); assert.match(said, /Finished\. 7 of 10 automatic checks cleared/);
+  await tabTo(p, "#after .main"); await p.keyboard.press("Enter");
+  assert.equal(await p.evaluate(() => document.activeElement.id), "reviewtitle");
+  await tabTo(p, "#report"); assert.deepEqual(p.problems, []);
+});
+test("U1 the slider moves by keyboard and Try another page returns to the address box", async () => {
+  for (const view of [wide, phone]) {
+    const p = await k.open({ view, still: true }); await run(p);
+    await p.focus("#slide"); const a = await p.inputValue("#slide"); await p.keyboard.press("ArrowRight"); assert.notEqual(await p.inputValue("#slide"), a);
+    await p.click("text=Try another page"); assert.equal(await p.evaluate(() => document.activeElement.id), "u"); assert.ok(await p.isVisible("#u"));
+  }
+});
+test("U5 the promises are on the page, the forbidden claims are not", async () => {
+  const p = await k.open(), text = (await p.evaluate(() => document.body.textContent)).replace(/\s+/g, " ");
+  for (const s of ["Your browser loads this page's own pictures and styles, as if you visited it", "AI system", "a person approves every change", "on average 57%", "Human oversight", "Consumer Protection Act", "DPDP", "never runs on a live site", "We keep no page, name or email. A scrambled form of your internet address is kept for up to 24 hours to limit use.", "not a guarantee", "NIST AI RMF TEVV"])
+    assert.ok(text.includes(s), `missing: ${s}`);
+  assert.match(text, /18/); assert.match(text, /public (web )?pages/i);
+  assert.ok(await p.locator('a[href^="https://github.com/dequelabs/axe-core"]').count());
+  assert.match(await p.textContent("[data-sample='3']"), /demo sample/i);
+  await run(p); assert.doesNotMatch(await p.evaluate(() => document.body.innerText), /100%|certified|compliant|score|fixed for people/i);
+});
+test("U6 reduced motion: the count and the slider jump, nothing animates", async () => {
+  const p = await k.open({ still: true, init: () => { window.slid = new Set(); const f = () => { const s = document.querySelector("#slide"); if (s) window.slid.add(s.value); requestAnimationFrame(f); }; f(); } });
+  await run(p); await p.waitForTimeout(300);
+  const slid = await p.evaluate(() => [...window.slid]); assert.ok(slid.length <= 4, `slider passed ${slid}`);
+  assert.equal(await p.evaluate(() => document.getAnimations().filter(a => a.playState === "running").length), 0);
+  const q = await k.open({ init: () => { window.slid = new Set(); const f = () => { const s = document.querySelector("#slide"); if (s) window.slid.add(s.value); requestAnimationFrame(f); }; f(); } });
+  await run(q); await q.waitForTimeout(1200); assert.ok((await q.evaluate(() => window.slid.size)) > 8, "with motion allowed the slider glides");
+});
+test("U7 results come from results.json, an empty file says not measured yet", async () => {
+  const e = await k.open(), f = await full.open();
+  assert.match(await e.textContent("#measured"), /not measured yet/i); assert.doesNotMatch(await e.textContent("#results"), /\d+ of \d+/);
+  const t = await f.textContent("#measured");
+  for (const r of example.pages) for (const v of [r.name, r.before, r.after]) assert.ok(t.includes(String(v)), `missing ${v}`);
+  assert.ok(t.includes(example.axe) && t.includes(example.ruleSet));
+  const top = await f.textContent(".show"), last = example.lastRealRun; assert.ok(top.includes(String(last.after)) && top.includes(String(last.before)) && top.includes(last.title));
+  assert.match(await f.evaluate(() => document.querySelector("#work").innerText), /axe-core/);
+});
+test("U10 a clean visitor: one press, a finished result under 60 s with the count falling", async () => {
+  await Promise.all([wide, phone].map(async view => {
+    const p = await k.open({ view, fake: { speed: 1 } }), t = Date.now(), seen = new Set();
+    const b = await p.locator("[data-sample='1']").boundingBox(); assert.ok(b.y + b.height <= view.height, "the button is on the first screen");
+    await p.click("[data-sample='1']");
+    while (!(await p.$("body[data-state=done]"))) { seen.add(await p.innerText("#big")); await p.waitForTimeout(120); }
+    await p.waitForTimeout(1500); seen.add(await p.innerText("#big"));
+    assert.ok(Date.now() - t < 60000); const n = [...seen].filter(Boolean).map(Number); assert.equal(n[0], 10); assert.equal(n.at(-1), 3); assert.ok(n.includes(6));
+    const big = await p.locator("#big").boundingBox(); assert.ok(big.y >= 0 && big.y < view.height, "the result is in view"); assert.deepEqual(p.problems, []);
+  }));
+});
+test("page weight stays under 350 KB before a run", async () => {
+  const p = await k.open(); const got = []; p.on("response", r => got.push(r.body().then(b => b.length, () => 0)));
+  await p.reload({ waitUntil: "networkidle" }); const sum = (await Promise.all(got)).reduce((a, b) => a + b, 0); console.log(`page weight ${sum} bytes, uncompressed`); assert.ok(sum > 50000 && sum < 350 * 1024);
+});

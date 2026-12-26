@@ -10,7 +10,7 @@ export async function proxied({ request, env }, kind, options) {
   const wanted = here.searchParams.get("u");
   checkAddress(wanted, here.hostname); // a refused address costs no slot
   const slot = await takeSlot(env, { kind, ip: visitorIp(request) });
-  if (slot === "limit") throw new Refusal("rate_limited", "You reached the hourly limit. Please try again later.");
+  if (slot === "limit") throw new Refusal("rate_limited", "The limit for reading pages is reached for now. Paste the HTML of the page instead, or try again later.");
   if (slot !== "ok") throw new Refusal("rate_limited", "Our usage counter is not answering, so nothing is fetched right now. Please try again soon.");
   return download(wanted, { ...options, servedFrom: here.hostname });
 }

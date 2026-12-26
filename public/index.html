@@ -1,1 +1,124 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Kerbramp</title><link rel="icon" href="/favicon-32.png"></head><body><h1>Kerbramp</h1><p>Being built.</p></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Kerbramp: repair what locks out a blind reader</title>
+<meta name="description" content="Give an agent a public web page and watch the barrier count fall. You approve every change and take home a patch for your own source.">
+<link rel="icon" href="/favicon-32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body data-state="idle">
+<a class="skip" href="#work">Skip to the page checker</a>
+<header class="top">
+  <a class="brand" href="/"><img src="/logo-tile.svg" alt="" width="36" height="36">Kerbramp</a>
+  <nav aria-label="On this page"><a href="#measured">Results</a><a href="#limits">Limits</a></nav>
+</header>
+<main>
+  <section class="work" id="work" aria-labelledby="title" tabindex="-1">
+    <div class="lead">
+      <h1 id="title">Watch an agent repair what locks out a blind reader</h1>
+      <p class="line">Give it any public page. The barrier count falls on the real page, and you approve every change.</p>
+      <form id="ask" novalidate>
+        <div id="byurl">
+          <label for="u">Web page address</label>
+          <div class="field">
+            <input id="u" type="text" inputmode="url" autocomplete="url" autocapitalize="none" spellcheck="false" placeholder="example.org" aria-describedby="public own">
+            <button class="main" id="go">Repair this page</button>
+          </div>
+        </div>
+        <div id="byhtml" hidden>
+          <label for="html">HTML of the page</label>
+          <textarea id="html" rows="5" spellcheck="false" aria-describedby="public"></textarea>
+          <button class="main" id="gohtml">Repair this HTML</button>
+        </div>
+        <button type="button" class="stop" id="stop" hidden>Stop this run</button>
+        <fieldset class="samples">
+          <legend>Or press a sample</legend>
+          <button type="button" data-sample="1">Clinic page</button>
+          <button type="button" data-sample="2">Shop page</button>
+          <button type="button" data-sample="3">Demo sample: a repair goes wrong</button>
+        </fieldset>
+        <button type="button" class="link" id="swap" aria-expanded="false" aria-controls="byhtml">Paste HTML instead</button>
+      </form>
+      <div id="run" hidden>
+        <h2 id="runtitle" tabindex="-1">What the agent is doing</h2>
+        <div id="notes"></div>
+        <ol id="trace" tabindex="0" aria-label="Every step, in order"></ol>
+        <p id="busy" hidden></p>
+        <div id="after"></div>
+      </div>
+    </div>
+    <div class="show">
+      <div class="tally">
+        <div class="tallytext">
+          <p class="big" id="big"></p>
+          <p id="bigtext"></p>
+        </div>
+        <svg id="ramp" viewBox="0 0 320 96" preserveAspectRatio="none" aria-hidden="true"><path class="fill"/><path class="edge"/></svg>
+      </div>
+      <div class="stage" id="stage">
+        <div class="scroll" id="scroll" tabindex="0" role="region" aria-label="The page, before and after repair">
+          <div class="canvas" id="canvas">
+            <div class="layer"><div class="frame" id="before"></div><div class="marks" id="marksb" aria-hidden="true"></div></div>
+            <div class="layer clip" id="clip"><div class="frame" id="afterframe"></div><div class="marks" id="marksa" aria-hidden="true"></div></div>
+          </div>
+        </div>
+        <span class="tag tb" aria-hidden="true">Before</span><span class="tag ta" aria-hidden="true">After</span>
+        <input type="range" id="slide" min="0" max="100" value="50" aria-label="Slide between before and after">
+        <span class="handle" id="handle" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </div>
+      <p class="caption"><span id="caption"></span> <span class="axe" data-axe></span></p>
+    </div>
+    <div class="fine">
+      <p class="note" id="public">Public pages only, nothing personal: parts of the page go to an AI model and people may read them. For site owners, 18+.</p>
+      <p class="note" id="own">Your browser loads this page's own pictures and styles, as if you visited it.</p>
+    </div>
+  </section>
+
+  <section id="review" hidden aria-labelledby="reviewtitle">
+    <div class="reviewhead">
+      <h2 id="reviewtitle" tabindex="-1">Now you decide</h2>
+      <p>Every repair starts as not approved. Human oversight: a person approves every change (human-in-the-loop).</p>
+    </div>
+    <div id="lists"></div>
+    <div class="export" id="export">
+      <div><p id="approved" class="strong"></p><p id="why"></p></div>
+      <div class="exportbuttons"><button class="main" id="patch">Download patch</button><button id="report">Download report</button></div>
+    </div>
+    <div id="exported"></div>
+  </section>
+
+  <section id="measured" aria-labelledby="measuredtitle">
+    <h2 id="measuredtitle">Measured pages</h2>
+    <div id="results"></div>
+  </section>
+
+  <section id="limits" aria-labelledby="limitstitle">
+    <h2 id="limitstitle">What it cannot do</h2>
+    <div class="cols">
+      <div>
+        <h3>Clearing checks is not the same as being usable</h3>
+        <p>The checker finds <a href="https://github.com/dequelabs/axe-core">on average 57% of WCAG issues automatically</a>. The rest needs a person, best of all someone who uses a screen reader.</p>
+        <p>Results are automated checks, not a guarantee under the Consumer Protection Act. Measured with a named checker and version, in the spirit of NIST AI RMF TEVV.</p>
+        <h3>It never runs on a live site</h3>
+        <p>Kerbramp works on a copy in your browser and hands you a patch for your own source. It is not an <a href="https://overlayfactsheet.com/en/">overlay</a> and adds no script to your pages.</p>
+      </div>
+      <div>
+        <h3>An AI system, with a person in charge</h3>
+        <p>Fix text is generated by AI; Kerbramp is an AI system. Colours, heading levels and label links are worked out by rules. Every word the model writes stays a draft until you approve it: a person approves every change, which is the human oversight here.</p>
+        <h3>What we keep</h3>
+        <p>We keep no page, name or email. A scrambled form of your internet address is kept for up to 24 hours to limit use. Handled in line with DPDP.</p>
+      </div>
+    </div>
+  </section>
+</main>
+<footer><p><span data-axev>Checker: axe-core</span> by Deque Systems.</p><a href="/">Check another page</a></footer>
+<p id="say" class="sr" role="status" aria-live="polite"></p>
+</body>
+</html>

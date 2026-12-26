@@ -10,6 +10,7 @@ export class Counter extends Real {
   seed(count, at) {
     for (let i = 0; i < count; i++) this.sql.exec("INSERT INTO runs (id, visitor, at, calls) VALUES (?, 'someone', ?, 1)", `seed-${i}`, at);
   }
+  total(kind, n) { this.sql.exec("UPDATE totals SET n = ? WHERE kind = ?", n, kind); }
   async take(slot) {
     if (this.mode === "throw") throw new Error("broken");
     if (this.mode === "slow") await new Promise((done) => setTimeout(done, 3000));

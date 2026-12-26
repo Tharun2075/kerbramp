@@ -38,6 +38,14 @@ export function endpoint(method, handler) {
   };
 }
 
+// A browser names where a call comes from; other people's pages may not spend our model allowance.
+// Callers outside a browser send no such header: they may ask, and the counter limits them.
+export function checkPost(request) {
+  const from = request.headers.get("sec-fetch-site");
+  if (from !== null && from !== "same-origin") throw new Refusal("blocked_caller", "This address only answers the Kerbramp page itself.");
+  if (!/^application\/json\s*(;|$)/i.test(request.headers.get("content-type") || "")) throw new Refusal("bad_input", "Send JSON with the content type application/json.");
+}
+
 // Our own page's fetch() sends exactly these two values; a frame, a link or an image tag does not.
 export function checkCaller(request) {
   if (request.headers.get("sec-fetch-site") !== "same-origin" || request.headers.get("sec-fetch-dest") !== "empty") {

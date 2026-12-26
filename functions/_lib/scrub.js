@@ -12,6 +12,11 @@ export function scrubText(text) {
     .replace(PHONE, "[phone]");
 }
 
+// The hint names where a link leads. What follows ? or # there can hold a private code.
+export const scrubHint = (hint) => scrubText(hint
+  .replace(/(link goes to: [^\s?#]*)[?#]\S*?(?=;?(?:\s|$))/gi, "$1")
+  .replace(/\b(mailto|tel|sms|callto):[^\s;]*/gi, "$1:"));
+
 const QUOTED = `("[^"]*(?:"|$)|'[^']*(?:'|$)|[^\\s>]+)`;
 const DROPPED = new RegExp(`(?<=["'\\s/])(?:value|srcdoc|srcset|nonce|integrity|data-[\\w:.-]+|on[a-z]+)\\s*=\\s*${QUOTED}`, "gi");
 const TEXTAREA = /(<textarea\b(?:"[^"]*"|'[^']*'|[^"'>])*>)[\s\S]*?(<\/textarea|$)/gi;

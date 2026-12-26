@@ -7,9 +7,9 @@
   "description": "An AI agent that finds and repairs accessibility barriers on a public web page, checks every repair, and lets a person approve each change.",
   "scripts": {
     "vendor": "sh scripts/vendor.sh",
-    "test:server": "node --test tests/server/",
-    "test:engine": "node --test tests/engine/",
-    "test:ui": "node --test tests/ui/"
+    "test:server": "node --test tests/server/*.test.mjs",
+    "test:engine": "node --test tests/engine/*.test.mjs",
+    "test:ui": "node --test tests/ui/*.test.mjs"
   },
   "devDependencies": {
     "axe-core": "4.14.1",

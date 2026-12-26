@@ -1,6 +1,7 @@
 // The one usage counter for all visitors. One instance ("global"), SQLite storage.
 // Check and add happen in one synchronous stretch, so two calls cannot both take the last slot.
 import { DurableObject } from "cloudflare:workers";
+import { network } from "./network.js";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -12,6 +13,7 @@ export const LIMITS = {
   callsPerRun: 8,
   runWindow: 10 * MINUTE,
   fetchesPerVisitorHour: 120,
+  fetchesPerDay: { page: 1500, image: 6000 },
 };
 
 const dayName = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -26,6 +28,8 @@ export class Counter extends DurableObject {
       CREATE INDEX IF NOT EXISTS runs_at ON runs (at);
       CREATE TABLE IF NOT EXISTS hits (kind TEXT NOT NULL, visitor TEXT NOT NULL, at INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS hits_at ON hits (at);
+      CREATE INDEX IF NOT EXISTS hits_visitor ON hits (visitor, kind, at);
+      CREATE TABLE IF NOT EXISTS totals (day TEXT NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, kind));
     `);
   }
 
@@ -37,6 +41,7 @@ export class Counter extends DurableObject {
   async take({ kind, ip, run, skipVisitor = false }) {
     if (!["run", "page", "image"].includes(kind)) throw new Error("unknown kind");
     const now = this.now();
+    ip = network(ip);
     // Yesterday's salt is looked at too, so midnight does not hand out a second hour.
     const today = await digest(ip, this.#salt(dayName(now)));
     const oldSalt = this.sql.exec("SELECT salt FROM salts WHERE day = ?", dayName(now - DAY)).toArray()[0];
@@ -79,10 +84,14 @@ export class Counter extends DurableObject {
   }
 
   #takeFetch(now, today, before, kind) {
+    const day = dayName(now);
+    const total = this.sql.exec("SELECT n FROM totals WHERE day = ? AND kind = ?", day, kind).toArray()[0]?.n ?? 0;
+    if (total >= LIMITS.fetchesPerDay[kind]) return { ok: false, reason: "day" };
     if (this.#count(
       "SELECT COUNT(*) AS n FROM hits WHERE at > ? AND kind = ? AND visitor IN (?, ?)", now - HOUR, kind, today, before,
     ) >= LIMITS.fetchesPerVisitorHour) return { ok: false, reason: "visitor" };
     this.sql.exec("INSERT INTO hits (kind, visitor, at) VALUES (?, ?, ?)", kind, today, now);
+    this.sql.exec("INSERT INTO totals (day, kind, n) VALUES (?, ?, 1) ON CONFLICT (day, kind) DO UPDATE SET n = n + 1", day, kind);
     this.#clean(now);
     return { ok: true };
   }
@@ -92,6 +101,7 @@ export class Counter extends DurableObject {
   #clean(now) {
     this.sql.exec("DELETE FROM runs WHERE at < ?", now - DAY);
     this.sql.exec("DELETE FROM hits WHERE at < ?", now - DAY);
+    this.sql.exec("DELETE FROM totals WHERE day < ?", dayName(now));
     this.sql.exec("DELETE FROM salts WHERE day < ?", dayName(now - DAY));
   }
 }

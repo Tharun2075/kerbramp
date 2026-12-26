@@ -83,7 +83,11 @@
     document.adoptedStyleSheets = [calm];
     document.replaceChild(document.adoptNode(doc.documentElement), document.documentElement);
     loaded = true;
+    /* A <marquee> moves without CSS. Moving text covers other text, so every scan would find something else. */
+    var halt = function () { document.querySelectorAll('marquee').forEach(function (m) { HTMLMarqueeElement.prototype.stop.call(m); }); };
+    halt();
     return Promise.all([css(), pics(), Promise.race([document.fonts.ready, wait(3500)])]).then(function (r) {
+      halt();
       var body = document.body, text = squash(body && body.innerText);
       var things = body ? body.querySelectorAll('img,input,select,textarea,button,a[href],video,svg').length : 0;
       return { title: title, lang: getA(document.documentElement, 'lang') || '', elements: els.length, scripts: scripts,
@@ -207,7 +211,7 @@
       if (getA(el, 'placeholder')) c.push('placeholder: "' + getA(el, 'placeholder').slice(0, 80) + '"');
       if (/^(image-alt|link-name|input-image-alt)$/.test(it.rule) && el.matches('[src],[href]') && el.outerHTML.length < 200000) same = el.outerHTML;
       var link = el.closest('a[href]');
-      if (link) c.push('link goes to: ' + (getA(link, 'href') || '').slice(0, 100));
+      if (link) c.push('link goes to: ' + (getA(link, 'href') || '').split(/[?#]/)[0].slice(0, 100)); /* what follows ? or # can hold private codes */
       if (it.last) c.push('last try failed: ' + String(it.last).slice(0, 120));
       c.push('text near it: "' + near(el).slice(0, 220) + '"');
       var pic = /^(link|button)-name$/.test(it.rule) && el.querySelector('img:not([alt])');

@@ -10,6 +10,11 @@ Third-party software shipped with Kerbramp
    npx esbuild node_modules/parse5/dist/index.js --bundle --format=esm --minify --legal-comments=eof --outfile=public/engine/vendor/parse5.js
    Sources: https://github.com/inikulin/parse5 and https://github.com/fb55/entities
 
+3. Fonts, SIL Open Font License 1.1, licence texts beside the files in public/fonts/
+   Bricolage Grotesque (bricolage.woff2, OFL-bricolage.txt)
+   Atkinson Hyperlegible (atkinson-400.woff2, atkinson-700.woff2, OFL-atkinson.txt)
+   JetBrains Mono (jetbrains.woff2, OFL-jetbrains.txt)
+
 Tools used only to build and test, not shipped: esbuild (MIT), wrangler (MIT or Apache-2.0), playwright-core (Apache-2.0).
 
 ---- parse5 licence ----

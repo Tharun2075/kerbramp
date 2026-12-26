@@ -1,5 +1,5 @@
 // POST /api/fix: suggests one small change per barrier. Nothing is applied here.
-import { endpoint, json } from "../_lib/http.js";
+import { checkPost, endpoint, json } from "../_lib/http.js";
 import { readInput } from "../_lib/input.js";
 import { scanHtml } from "../_lib/scan.js";
 import { hasBypass, takeSlot, visitorIp } from "../_lib/quota.js";
@@ -10,6 +10,7 @@ import { checkPatch, isPicture, sentence } from "../_lib/patches.js";
 const MODEL_ISSUES = 12;
 
 export const onRequest = endpoint("POST", async ({ request, env }) => {
+  checkPost(request);
   const input = await readInput(request);
   const pasted = input.html !== undefined;
   const scan = pasted ? await scanHtml(input.html) : null;

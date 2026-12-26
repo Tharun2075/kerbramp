@@ -2,7 +2,7 @@
 import { test, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
-import { start, Response, uuid, issue, call, geminiSays, aiSays, PROBE, MODEL, SECOND, KEY } from "./harness.mjs";
+import { start, refused, Response, uuid, issue, call, geminiSays, aiSays, PROBE, MODEL, SECOND, KEY } from "./harness.mjs";
 import { readInput } from "../../functions/_lib/input.js";
 
 let app;
@@ -281,4 +281,61 @@ test("{html} mode still sees a barrier after hundreds of good links", async () =
   const found = [...data.fixes, ...data.needsHuman];
   assert.equal(found.length, 1, JSON.stringify(found));
   assert.equal(found[0].selector, "html > body > button:nth-of-type(1)");
+});
+
+test("S10 other people's pages and form posts cannot spend the model allowance", async () => {
+  app.world.gemini = () => geminiSays(good());
+  const ip = app.ip(), calls = app.modelCalls().length, slots = (await (await app.counter()).rows("runs")).length;
+  for (const site of ["cross-site", "same-site", "none"]) {
+    await refused(await app.fix(call([issue()]), { ip, headers: { "sec-fetch-site": site } }), 403, "blocked_caller");
+  }
+  for (const type of ["text/plain", "application/x-www-form-urlencoded", "application/jsonx", ""]) {
+    await refused(await app.fix(call([issue()]), { ip, headers: { "content-type": type } }), 400, "bad_input");
+  }
+  assert.equal(app.modelCalls().length, calls);
+  assert.equal((await (await app.counter()).rows("runs")).length, slots);
+  assert.equal((await read(await app.fix(call([issue()]), { ip, headers: { "sec-fetch-site": "same-origin", "content-type": "application/json; charset=utf-8" } }))).mode, "ai");
+});
+
+test("S11 one IPv6 /64 is one visitor", async () => {
+  const { network } = await import("../../counter/network.js");
+  const same = ["2001:db8:1:2::1", "2001:0DB8:0001:0002:ffff:1:2:3", "2001:db8:1:2:0:0:0:9%eth0"];
+  assert.deepEqual([...new Set(same.map(network))], ["2001:db8:1:2::/64"]);
+  assert.deepEqual(["::1", "2001:db8::1", "2001:db8:1:3::1", "fe80::", "::ffff:203.0.113.9", "203.0.113.9", "unknown"].map(network),
+    ["0:0:0:0::/64", "2001:db8:0:0::/64", "2001:db8:1:3::/64", "fe80:0:0:0::/64", "203.0.113.9", "203.0.113.9", "unknown"]);
+  const fresh = await start();
+  try {
+    fresh.world.gemini = () => geminiSays(good());
+    for (let i = 0; i < 20; i++) await fresh.fix(call([issue()]), { ip: `2001:db8:1:2::${i + 1}` });
+    await limited(await fresh.fix(call([issue()]), { ip: "2001:db8:1:2:aaaa::1" }));
+    assert.equal((await read(await fresh.fix(call([issue()]), { ip: "2001:db8:1:3::1" }))).mode, "ai");
+  } finally { await fresh.stop(); }
+});
+
+test("S12 pages and pictures have a limit for all visitors together", async () => {
+  const fresh = await start();
+  try {
+    const counter = await fresh.counter(), noon = Math.floor(Date.now() / 86_400_000) * 86_400_000 + 36 * 3_600_000;
+    await counter.set({ shift: noon - Date.now() });
+    fresh.world.site = () => new Response("<p>hi", { headers: { "content-type": "text/html" } });
+    const ask = (ip) => fresh.get("page", "https://public.test/", { ip });
+    assert.equal((await ask("203.0.113.1")).status, 200);
+    await counter.total("page", 1500);
+    await refused(await ask("203.0.113.2"), 429, "rate_limited");
+    await counter.set({ shift: noon - Date.now() + 24 * 3_600_000 });
+    assert.equal((await ask("203.0.113.2")).status, 200);
+    assert.deepEqual((await counter.rows("totals")).map((t) => [t.kind, t.n]), [["page", 1]]);
+  } finally { await fresh.stop(); }
+});
+
+test("S13 what follows ? or # in a link never reaches a model", async () => {
+  app.world.gemini = () => new Response("", { status: 429 });
+  const from = app.world.calls.length;
+  for (const link of ["/reset?token=s3cr3t-abc&user=9", "https://shop.example/a#s3cr3t", "page.php?id=s3cr3t;x=s3cr3t", "?s3cr3t"]) {
+    await app.fix(call([issue({ context: `link goes to: ${link}; text near it: "Need help? Ask us"` })]), { ip: app.ip() });
+  }
+  const sent = JSON.stringify(app.world.calls.slice(from).map((c) => c.body));
+  assert.ok(app.world.calls.length > from);
+  assert.ok(!sent.includes("s3cr3t"), sent.slice(0, 600));
+  assert.match(sent, /link goes to: \/reset;/); assert.match(sent, /Need help\? Ask us/);
 });
