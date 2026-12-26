@@ -170,6 +170,8 @@ function spoken(issue, element) {
   const now = tidy(element.attrs["aria-label"] ?? "");
   if (shown && now.toLowerCase().includes(shown.toLowerCase())) return person("The name read out already holds the words shown. Someone should check whether this needs a change.");
   if (!shown || !now || element.attrs["aria-labelledby"]) return person("The name read out does not hold the words shown. Someone must choose it.");
+  // What is hidden or drawn cannot be told from words shown here, and a lone symbol is not a word.
+  if (/<svg\b|<[^>]*\b(?:hidden|style)\b/i.test(element.inner) || !/[\p{L}\p{M}]{2}|\p{N}/u.test(shown)) return person("The name read out does not hold the words shown, and the code does not prove which words are seen. Someone must choose it.");
   const known = new Set(pieces(shown));
   return fix(attr("aria-label", pieces(now).every((word) => known.has(word)) ? shown : `${shown}, ${now}`),
     "The name read out left out words that are shown. A fixed rule put the shown words first and kept the old name.", "high");

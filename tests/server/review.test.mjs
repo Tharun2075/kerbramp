@@ -52,3 +52,13 @@ test("S18 a sure fixed rule is used before an unsure model answer", async () => 
   assert.equal(weak.fixes.length, 0);
   assert.match(weak.needsHuman[0].why, /draft.*"Maybe shut"/);
 });
+
+test("S19 the spoken name never gains words nobody sees, nor a bare symbol", () => {
+  const spoken = (inner, name = "Go") => rule("label-content-name-mismatch", `<a href="/" aria-label="${name}">${inner}</a>`);
+  for (const [inner, name] of [
+    ['Home page<span style="display:none">secret menu</span>'], ["Home page<span hidden>secret menu</span>"], ['Home page<span class="hidden">secret menu</span>'],
+    ['<svg aria-hidden="true"><title>glyph</title></svg>Home page'], ["<svg><title>glyph</title></svg>Home page"], ['<b aria-hidden="true"><i>x</i> y</b>Home page'],
+    ["→", "Next"], ["X", "Close"], ["×", "Close"],
+  ]) assert.ok(spoken(inner, name).person, inner);
+  assert.equal(spoken("Home <b>page</b>").patch.value, "Home page, Go");
+});
