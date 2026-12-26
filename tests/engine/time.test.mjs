@@ -56,7 +56,7 @@ test('E11 the clock', { concurrency: true }, async (t) => {
     t.test('a scan that never ends -> scan_timeout', async () => {
       const g = await rig();
       try {
-        await g.context.route('**/engine/vendor/axe.min.js', async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()) + ';axe.run=function(){return new Promise(function(){})};' }); });
+        await g.page.route('**/engine/vendor/axe.min.js', async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()) + ';axe.run=function(){return new Promise(function(){})};' }); });
         const r = await g.run({ html: doc(buttons(1)) });
         assert.equal(r.error?.code, 'scan_timeout'); assert.ok(r.wall < 58000); assert.ok(!r.order.includes('done'));
         assert.equal(r.order.at(-1), 'error');

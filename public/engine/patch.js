@@ -19,11 +19,32 @@ export function place(source, { tags, edits }, groups) {
   const nodes = sourceElements(source), starts = new Map(), byIdx = new Map(edits.map((e) => [e.idx, e]));
   let same = 0;
   while (same < tags.length && same < nodes.length && nodes[same].tagName === tags[same]) same++;
-  nodes.forEach((n) => { const l = n.sourceCodeLocation; if (l) starts.set(l.startOffset, (starts.get(l.startOffset) || 0) + 1); });
+  /* Some copies of an unclosed tag come without a place. When one tag only in the file is equal, that is
+     theirs; when several are, none of them is changed, as a copy may hold words. */
+  const like = (n) => JSON.stringify([n.tagName, n.attrs.map((a) => [attrName(a), a.value])]);
+  const lost = nodes.filter((n) => !n.sourceCodeLocation && n.attrs.length), owners = new Map(lost.map((n) => [like(n), undefined])), torn = new Set();
+  if (lost.length) for (const n of nodes) {
+    const l = n.sourceCodeLocation, k = l && n.attrs.length && like(n);
+    if (k && owners.has(k)) { const was = owners.get(k); owners.set(k, was === undefined || (was && was.startOffset === l.startOffset) ? was || l : null); }
+  }
+  for (const n of lost) n.sourceCodeLocation = owners.get(like(n)) || undefined;
+  nodes.forEach((n, i) => { const l = n.sourceCodeLocation; if (l) starts.set(l.startOffset, [...(starts.get(l.startOffset) || []), i]); });
+  /* A tag that is never closed becomes several elements. One change in the file reaches them all, so it is
+     made only when every one of them was given the same new attributes and nothing else, or holds no words
+     and no picture, so that nothing is covered. */
+  const picture = (n) => (n.childNodes || []).some((c) => /^(img|svg|input|object|video)$/.test(c.tagName) || picture(c));
+  const hollow = (n) => !textOf(n).trim() && !picture(n);
+  const shared = (e, all) => all.every((i) => {
+    const o = byIdx.get(i);
+    if (!o) return e.newTag === e.tag && hollow(nodes[i]);
+    return o.newTag === o.tag && (o.text === null || o.text === textOf(nodes[i])) && JSON.stringify(o.set) === JSON.stringify(e.set);
+  });
 
   const cutsFor = (e) => {
     const n = nodes[e.idx], loc = n && n.sourceCodeLocation;
-    if (e.idx >= same || !loc || n.tagName !== e.tag || starts.get(loc.startOffset) !== 1) return null;
+    if (e.idx >= same || !loc || n.tagName !== e.tag) return null;
+    const all = starts.get(loc.startOffset);
+    if ((all.length > 1 && !shared(e, all)) || (lost.length && owners.get(like(n)) === null)) { torn.add(e.idx); return null; }
     if (n.attrs.length !== e.attrs.length || n.attrs.some((a, i) => attrName(a) !== e.attrs[i][0] || a.value !== e.attrs[i][1])) return null;
     const open = loc.startTag || loc, at = open.startOffset, name = source.slice(at + 1, at + 1 + e.tag.length);
     if (source[at] !== '<' || name.toLowerCase() !== e.tag.toLowerCase()) return null;
@@ -49,9 +70,12 @@ export function place(source, { tags, edits }, groups) {
   for (let moved = true; moved;) {
     moved = false;
     for (const g of groups) if (!hand.has(g.id) && g.idx.some((i) => bad.has(i) || !byIdx.has(i))) { hand.add(g.id); g.idx.forEach((i) => bad.add(i)); moved = true; }
+    for (const i of [...bad]) for (const j of starts.get(nodes[i]?.sourceCodeLocation?.startOffset) || []) if (byIdx.has(j) && !bad.has(j)) { bad.add(j); moved = true; }
   }
-  const all = [...cuts].filter(([i]) => !bad.has(i)).flatMap(([, c]) => c).map((c, i) => [...c, i]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[3] - b[3]);
-  return { patched: splice(source, all, 0, source.length), cuts: all, byHand: [...hand] };
+  /* Elements of one tag stand or fall together, and their change is written once. */
+  const first = (i) => { const l = nodes[i].sourceCodeLocation; return starts.get(l.startOffset).find((j) => cuts.has(j)) === i; };
+  const all = [...cuts].filter(([i]) => !bad.has(i) && first(i)).flatMap(([, c]) => c).map((c, i) => [...c, i]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[3] - b[3]);
+  return { patched: splice(source, all, 0, source.length), cuts: all, byHand: [...hand], torn: groups.filter((g) => g.idx.some((i) => torn.has(i))).map((g) => g.id) };
 }
 function splice(source, cuts, from, to) {
   let out = '', p = from;

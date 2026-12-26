@@ -4,7 +4,7 @@ compatibility_date = "2026-12-01"
 
 [vars]
 GEMINI_MODEL = "gemini-3.5-flash-lite"
-CF_MODEL = "@cf/openai/gpt-oss-20b"
+CF_MODEL = "@cf/google/gemma-4-26b-a4b-it"
 
 # Secrets, set outside this file: GEMINI_KEY, BYPASS_KEY
 

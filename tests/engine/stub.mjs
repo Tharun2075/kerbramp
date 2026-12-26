@@ -19,9 +19,11 @@ export const answer = (body, words) => ({
   fixes: body.issues.map((i) => ({ id: i.id, srcIndex: i.srcIndex, selector: i.selector, hash: i.hash, patch: propose(i, words), why: 'Stub reason.', confidence: 'high' })),
 });
 /* One tab with the engine in it. on.fix(body) -> answer object, a string (sent raw) or 'hang'. */
-export async function rig({ fix = (b) => answer(b), pages = {}, image, words, args } = {}) {
+export async function rig({ fix = (b) => answer(b), pages = {}, image, words, args, over = process.env.KERB_OVER } = {}) {
   const { browser, context } = await open(args);
   const page = await lab(context);
+  /* over: the engine files of this folder, on a page of the hosted copy. */
+  if (over) await page.route('**/engine/**', (r) => r.fulfill({ path: over + new URL(r.request().url()).pathname }));
   const on = { fix, words, bodies: [], images: [], asked: [] };
   await page.route('**/api/fix', async (r) => {
     const body = r.request().postDataJSON();

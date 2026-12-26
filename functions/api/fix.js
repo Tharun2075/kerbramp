@@ -18,13 +18,14 @@ export const onRequest = endpoint("POST", async ({ request, env }) => {
   const issues = pasted ? scan.issues : input.issues;
 
   // Nothing to repair costs nothing.
+  const tester = issues.length > 0 && await hasBypass(request, env);
   const slot = !issues.length ? "none" : await takeSlot(env, {
-    kind: "run", ip: visitorIp(request), run: input.run, skipVisitor: await hasBypass(request, env),
+    kind: "run", ip: visitorIp(request), run: input.run, skipVisitor: tester,
   });
   let asked = null;
   if (slot === "ok") {
     const sent = issues.filter((issue) => !(pasted && isPicture(issue.rule))).slice(0, MODEL_ISSUES);
-    asked = await askModels(env, request.cf?.country, page, sent, (answers) => usable(answers, issues, pasted));
+    asked = await askModels(env, request.cf?.country, page, sent, (answers) => usable(answers, issues, pasted), tester);
   }
 
   const fixes = [];

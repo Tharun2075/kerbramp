@@ -160,3 +160,46 @@ test('E9c part of the repairs: count of the exported source, a label and its id 
     }
   } finally { await g.close(); }
 });
+
+test('E9d a link that is never closed becomes several links: one change in the file, or by hand', async (t) => {
+  const open = '<a class="n" href="https://example.org/in">';
+  const run = async (body) => {
+    const g = await rig();
+    try {
+      const html = wrap(body), r = await g.run({ html });
+      assert.equal(r.error, null);
+      await g.approve('all');
+      const p = await g.patch(), out = p.unifiedText ? gitApply(html, p.unifiedText) : html;
+      assert.equal(await count(g, out), p.check.after);
+      return { r, p, html, out };
+    } finally { await g.close(); }
+  };
+  await t.test('every copy is empty', async () => {
+    const { r, p, html, out } = await run(`<div>${open}</div>\n<div></div>\n<div></div>`);
+    assert.ok(r.done.before > 1, 'the browser made copies');
+    assert.equal(r.done.after, 0);
+    assert.equal(p.json.byHand.length, 0);
+    assert.equal(p.check.after, 0);
+    assert.equal(out.length - html.length, ` aria-label="${p.json.fixes[0].patch.value}"`.length, 'written once');
+  });
+  await t.test('a copy that the parser gives no place holds words', async () => {
+    const { p, html, out } = await run(`<div><section>${open}<span></span></section>\n<div><p>Our words</p><a href="https://example.org/two">Second</a>\n</div>\n</div>\n<div></div>`);
+    assert.equal(out, html);
+    assert.match(p.json.byHand[0].why, /never closed/);
+  });
+  await t.test('one copy is hidden and empty', async () => {
+    const { p, html, out } = await run(`<div style="display:none">${open}</div>\n<div></div>\n<div></div>`);
+    assert.equal(p.json.byHand.length, 0);
+    assert.equal(p.check.after, 0);
+    assert.equal(out.split('aria-label=').length - html.split('aria-label=').length, 1, 'written once');
+  });
+  await t.test('one copy is hidden and holds words', async () => {
+    const { html, out } = await run(`<div>${open}</div>\n<div style="display:none">Our words</div>\n<div></div>`);
+    assert.equal(out, html);
+  });
+  await t.test('one copy holds words of its own', async () => {
+    const { p, html, out } = await run(`<div>${open}</div>\n<div>Our words</div>\n<div></div>`);
+    assert.ok(p.json.byHand.length > 0);
+    assert.equal(out, html, 'the words are never covered by a name meant for the empty ones');
+  });
+});

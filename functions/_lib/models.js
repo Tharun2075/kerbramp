@@ -98,9 +98,14 @@ async function askGemini(env, page, issues) {
 }
 
 async function askWorkersAi(env, page, issues) {
+  const parts = [{ type: "text", text: question(page, issues) }];
+  issues.forEach((issue, i) => {
+    if (!issue.image) return;
+    parts.push({ type: "text", text: `Picture for item ${i + 1}:` }, { type: "image_url", image_url: { url: `data:${issue.image.mime};base64,${issue.image.b64}` } });
+  });
   const answer = await inTime(() => env.AI.run(env.CF_MODEL, {
-    messages: [{ role: "system", content: INSTRUCTIONS }, { role: "user", content: question(page, issues) }],
-    max_tokens: 3000, temperature: 0.2,
+    messages: [{ role: "system", content: INSTRUCTIONS }, { role: "user", content: parts.length > 1 ? parts : parts[0].text }],
+    max_tokens: 3000, temperature: 0.2, chat_template_kwargs: { enable_thinking: false },
   }));
   return answer?.response ?? answer?.choices?.[0]?.message?.content ??
     (answer?.output ?? []).filter((part) => part?.type === "message").flatMap((part) => part.content ?? []).map((part) => part?.text ?? "").join("");
@@ -128,20 +133,42 @@ function parse(answer, issues) {
   return found;
 }
 
+// The same question asked again within a day gets the answer it had. Only the model's words are kept, under a
+// digest of the question; they pass the same gate as a new answer. The store is never needed: any fault is a miss.
+const DAY = 86_400;
+async function remembered(model, page, sent) {
+  const asked = JSON.stringify([INSTRUCTIONS, model, question(page, sent), sent.map((issue) => issue.image ?? null)]);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(asked)));
+  const key = `https://answers.kerbramp.invalid/${[...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+  return {
+    read: async () => { try { return await (await caches.default.match(key))?.text(); } catch { return undefined; } },
+    keep: async (answer) => {
+      try { await caches.default.put(key, new Response(answer, { headers: { "cache-control": `max-age=${DAY}` } })); } catch { /* asked again next time */ }
+    },
+  };
+}
+
 // Tries each model in turn. `accept` turns raw answers into usable ones; an empty result means "next".
-export async function askModels(env, country, page, issues, accept) {
+// `fresh` skips the store, so a repeated test really asks again.
+export async function askModels(env, country, page, issues, accept, fresh = false) {
   const chain = [];
+  // A picture nobody attached cannot be described, so that item is not sent.
+  const sent = issues.filter((issue) => !isPicture(issue.rule) || issue.image);
+  if (!sent.length) return null;
   if (geminiAllowed(country) && env.GEMINI_KEY && env.GEMINI_MODEL) {
-    // A picture nobody attached cannot be described, so that item is not sent.
-    chain.push([env.GEMINI_MODEL, askGemini, issues.filter((issue) => !isPicture(issue.rule) || issue.image)]);
+    chain.push([env.GEMINI_MODEL, askGemini]);
   }
-  // The second model reads text only.
-  if (env.AI && env.CF_MODEL) chain.push([env.CF_MODEL, askWorkersAi, issues.filter((issue) => !isPicture(issue.rule))]);
-  for (const [model, ask, sent] of chain) {
-    if (!sent.length) continue;
+  if (env.AI && env.CF_MODEL) chain.push([env.CF_MODEL, askWorkersAi]);
+  for (const [model, ask] of chain) {
     try {
-      const answers = accept(parse(await ask(env, page, sent), sent));
-      if (answers.size) return { model, answers };
+      const store = fresh ? null : await remembered(model, page, sent);
+      const known = await store?.read();
+      const answer = known ?? await ask(env, page, sent);
+      const answers = accept(parse(answer, sent));
+      if (answers.size) {
+        if (store && known === undefined) await store.keep(typeof answer === "string" ? answer : JSON.stringify(answer));
+        return { model, answers };
+      }
       console.log(`${model}: nothing usable for ${sent.length} items`);
     } catch (error) {
       // Out of quota, late or unreadable: the next one is tried. The log gets the reason, never the page.

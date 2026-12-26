@@ -339,6 +339,9 @@ class Engine extends EventTarget {
       const w = img.naturalWidth || 300, h = img.naturalHeight || 150, k = Math.min(1, 512 / Math.max(w, h));
       const c = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k)) }), g = c.getContext('2d');
       g.fillStyle = 'white'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      // One flat colour is a placeholder waiting for the real picture: nothing to describe, so a person looks.
+      const px = g.getImageData(0, 0, c.width, c.height).data;
+      if (!px.some((v, i) => i % 4 < 3 && Math.abs(v - px[i % 4]) > 8)) return null;
       for (const q of [0.8, 0.6, 0.4, 0.2]) {
         const b64 = c.toDataURL('image/jpeg', q).split(',')[1] || '';
         if (b64 && b64.length * 0.75 <= 60 * 1024) return { mime: 'image/jpeg', b64 };
@@ -408,7 +411,7 @@ class Engine extends EventTarget {
         }
         const edits = await one.f.call('edits');
         const out = place(this.source, edits, good.map((x) => ({ id: x.id, idx: x.pair >= 0 ? [x.idx, x.pair] : [x.idx] })));
-        for (const x of good) if (out.byHand.includes(x.id)) say(x, 'place by hand');
+        for (const x of good) if (out.byHand.includes(x.id)) say(x, out.torn.includes(x.id) ? 'place by hand: this tag is never closed, so the browser makes several elements of it, and some hold other content. Close it in the file first.' : 'place by hand');
         one.f.destroy();
         const two = await open(out.patched); shut.push(two.f);
         const after = (await scan(two.f, two.info.elements, 30000)).violations.length;

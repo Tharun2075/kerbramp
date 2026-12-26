@@ -35,6 +35,18 @@ test('E12 two pictures with one file name get their own words; each goes out as 
   } finally { await g.close(); }
 });
 
+test('E12b a flat placeholder is never sent as a picture', async () => {
+  const flat = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22600%22 height=%22400%22%3E%3Crect width=%22600%22 height=%22400%22 fill=%22%23eee%22/%3E%3C/svg%3E';
+  const drawn = flat.replace('%3C/svg%3E', '%3Ccircle cx=%22300%22 cy=%22200%22 r=%2290%22 fill=%22%23a11%22/%3E%3C/svg%3E');
+  const g = await rig({ pages: { 'https://n.test/': doc(`<p>One</p><img width="600" src="${flat}"><p>Two</p><img width="600" src="${drawn}">`) } });
+  try {
+    await g.run({ url: 'https://n.test/' });
+    const asked = g.on.bodies.flatMap((b) => b.issues).filter((i) => i.rule === 'image-alt');
+    assert.equal(asked.length, 2);
+    assert.deepEqual(asked.sort((a, b) => a.srcIndex - b.srcIndex).map((i) => Boolean(i.image)), [false, true]);
+  } finally { await g.close(); }
+});
+
 test('E13 the person edits, approves and exports', async (t) => {
   const g = await rig();
   const edit = (id, v) => g.page.evaluate(([id, v]) => e.editFix(id, v).then((f) => f, (x) => ({ code: x.code })), [id, v]);

@@ -21,7 +21,7 @@ export const geminiSays = (data) => Response.json({
 });
 export const aiSays = (data) => Response.json({ response: typeof data === "string" ? data : JSON.stringify(data) });
 
-export async function start({ counter = true } = {}) {
+export async function start({ counter = true, cache = false } = {}) {
   const world = {
     calls: [],
     site: () => new Response("nothing here", { status: 404 }),
@@ -32,7 +32,8 @@ export async function start({ counter = true } = {}) {
   const mf = new Miniflare(convertV4MiniflareOptions({
     workers: [
       {
-        ...common, name: "functions", script: await bundle("entry.js"),
+        // Most tests ask the same question with a different world behind it, so they run without a store.
+        ...common, name: "functions", cacheAPI: cache, script: await bundle("entry.js"),
         bindings: { GEMINI_MODEL: MODEL, CF_MODEL: SECOND, GEMINI_KEY: "test-key", BYPASS_KEY: KEY },
         ...(counter ? { durableObjects: { COUNTER: { className: "Counter", scriptName: "counter" } } } : {}),
         async outboundService(request) {

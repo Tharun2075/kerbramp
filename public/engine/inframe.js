@@ -265,6 +265,8 @@
       if (it.last) c.push('last try failed: ' + String(it.last).slice(0, 120));
       c.push('text near it: "' + near(el).slice(0, 220) + '"');
       var pic = /^(link|button)-name$/.test(it.rule) && el.querySelector('img:not([alt])');
+      /* Links to one address with nothing in them get one name, as an unclosed link that the browser copied does. */
+      if (it.rule === 'link-name' && el.matches('[href]') && !el.querySelector('img,svg') && !squash(el.textContent)) same = el.cloneNode(false).outerHTML;
       return { idx: it.idx, part: it.rule === 'listitem' ? between(el) : '', quiet: it.rule === 'image-alt' ? mask(beside(el)).slice(0, 80) : '', picture: pic && order.has(pic) ? order.get(pic) : -1, tag: tag, same: same && it.rule + ' ' + (it.last || '') + ' ' + same, html: cut(tag + mask(inner) + (el.localName === 'html' ? '' : '</' + el.localName + '>'), 2000),
         context: mask(c.join('; ')).slice(0, 490), pair: pair, img: el.localName === 'img' ? String(el.currentSrc || el.src || '').slice(0, 200000) : '' };
     });
