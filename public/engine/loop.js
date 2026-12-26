@@ -192,7 +192,7 @@ class Engine extends EventTarget {
       }
       issues.sort((a, b) => b.twins.length - a.twins.length); /* the answers that help most elements first */
       const pictures = issues.filter((i) => i.image).slice(0, IMAGES * 5);
-      await this.wait(Promise.all(pictures.map(async (i) => { i.send.image = await this.picture(i.image).catch(() => null); })));
+      await this.wait(Promise.all(pictures.map(async (i) => { i.send.image = await this.picture(i.image).catch(() => null) || (i.d.spare ? await this.picture(i.d.spare).catch(() => null) : null); })));
       return issues;
     });
   }

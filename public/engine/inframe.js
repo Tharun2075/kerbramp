@@ -280,8 +280,9 @@
       var pic = /^(link|button)-name$/.test(it.rule) && el.querySelector('img:not([alt])');
       /* Links to one address with nothing in them get one name, as an unclosed link that the browser copied does. An attribute inside (an icon's class) can tell them apart. */
       if (it.rule === 'link-name' && el.matches('[href]') && !el.querySelector('img,svg') && !Array.from(el.querySelectorAll('*')).some(function (x) { return x.attributes.length; }) && !squash(el.textContent)) same = el.cloneNode(false).outerHTML;
+      var shown = el.localName === 'img' ? String(el.currentSrc || el.src || '').slice(0, 200000) : '';
       return { idx: it.idx, part: it.rule === 'listitem' ? between(el) : '', quiet: it.rule === 'image-alt' ? mask(beside(el)).slice(0, 80) : '', picture: pic && order.has(pic) ? order.get(pic) : -1, tag: tag, same: same && it.rule + ' ' + (it.last || '') + ' ' + same, html: cut(tag + mask(inner) + (el.localName === 'html' ? '' : '</' + el.localName + '>'), 2000),
-        context: mask(c.join('; ')).slice(0, 490), pair: pair, img: el.localName === 'img' ? late(el) || String(el.currentSrc || el.src || '').slice(0, 200000) : '' };
+        context: mask(c.join('; ')).slice(0, 490), pair: pair, img: el.localName === 'img' ? late(el) || shown : '', spare: late(el) && /^data:/.test(shown) ? shown : '' };
     });
   }
 

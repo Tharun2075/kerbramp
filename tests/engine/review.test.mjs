@@ -34,6 +34,15 @@ test('E22 only a real date is kept in what is sent', () => use({}, async (g) => 
   assert.match(html, /2026-12-26/); assert.match(html, /12-05-1980/);
 }));
 
+test('E24 the picture on the page is used when the late address gives nothing', () => use({ pages: { 'https://site.test/': doc(`<img src="${data(circle)}" data-original="https://site.test/big.jpg">`) } }, async (g) => {
+  await g.run({ html: doc(`<img src="${data(circle)}" data-original="https://site.test/big.jpg">`) });
+  assert.equal(sent(g)[0].image?.mime, 'image/jpeg');
+  g.on.bodies.length = 0;
+  await g.run({ url: 'https://site.test/' });
+  assert.equal(g.on.images.length > 0, true, 'the late address is still asked first');
+  assert.equal(sent(g)[0].image?.mime, 'image/jpeg');
+}));
+
 /* Every level draws the one below it ten times: 5 KB of text, a thousand million shapes. */
 const levels = (n, tag = 'use', space = '') => `<svg xmlns="${SVG}" xmlns:x="${SVG}" xmlns:xlink="http://www.w3.org/1999/xlink" width="100" height="100"><defs><g id="l0"><circle r="9" fill="red"/></g>${Array.from({ length: n }, (_, i) => `<g id="l${i + 1}">${`<${space}${tag} xlink:href="#l${i}" x="1"/>`.repeat(10)}</g>`).join('')}</defs><${space}use href="#l${n}"/></svg>`;
 const few = `<svg xmlns="${SVG}" width="100" height="100"><defs><g id="a"><circle cx="9" cy="9" r="9" fill="red"/></g><g id="b"><use href="#a"/><use href="#a" x="20"/></g></defs><use href="#b"/></svg>`;
