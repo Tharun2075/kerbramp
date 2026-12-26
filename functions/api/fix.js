@@ -27,11 +27,11 @@ export const onRequest = endpoint("POST", async ({ request, env }) => {
   let asked = saved && { ...saved, answers: usable(saved.answers, issues, false) };
   if (slot === "ok") {
     const sent = issues.filter((issue) => !(pasted && isPicture(issue.rule)) && !settled(issue, page)).slice(0, MODEL_ISSUES);
-    asked = await askModels(env, request.cf?.country, page, sent, (answers) => usable(answers, issues, pasted), tester);
+    asked = await askModels(env, request.cf?.country, page, sent, (answers) => usable(answers, issues, pasted), tester, visitorIp(request));
   }
 
   const byModel = asked?.answers?.size ? asked.answers : null;
-  const notice = ["limit", "off"].includes(slot) ? slot : asked?.spent && !byModel ? "units" : null;
+  const notice = ["limit", "off"].includes(slot) ? slot : asked?.spent && !byModel ? asked.spent : null;
   const fixes = [];
   const needsHuman = [];
   for (const issue of issues) {

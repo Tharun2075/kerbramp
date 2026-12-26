@@ -19,9 +19,12 @@ export const LIMITS = {
   unitsPerDay: 9000,
   // Our own tests stop here. What is left belongs to visitors.
   unitsPerDayTester: 7000,
+  // One stranger cannot use up the day for the others. An office shares one address, so it is not low.
+  unitsPerVisitorDay: 2000,
 };
 
 const dayName = (ms) => new Date(ms).toISOString().slice(0, 10);
+const unitsOf = (visitor) => `units of ${visitor}`;
 
 export class Counter extends DurableObject {
   constructor(ctx, env) {
@@ -35,6 +38,7 @@ export class Counter extends DurableObject {
       CREATE INDEX IF NOT EXISTS hits_at ON hits (at);
       CREATE INDEX IF NOT EXISTS hits_visitor ON hits (visitor, kind, at);
       CREATE TABLE IF NOT EXISTS totals (day TEXT NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, kind));
+      CREATE TABLE IF NOT EXISTS bookings (id TEXT PRIMARY KEY, day TEXT NOT NULL, units INTEGER NOT NULL, visitor TEXT NOT NULL);
     `);
   }
 
@@ -61,20 +65,34 @@ export class Counter extends DurableObject {
   }
 
   // Before each call to the host's model: books the most units it can cost, or refuses.
-  book({ units, tester = false }) {
+  // Gives an id, with which the real cost is told afterwards.
+  async book({ units, ip, tester = false }) {
     if (this.env.AI_CALLS !== "on") return { ok: false, reason: "off" };
     if (!Number.isInteger(units) || units < 1) throw new Error("bad units");
+    // An older copy of the site names no visitor. It gets no booking, so it makes no call.
+    if (typeof ip !== "string" || !ip) return { ok: false, reason: "off" };
     const day = dayName(this.now());
-    const used = this.sql.exec("SELECT n FROM totals WHERE day = ? AND kind = 'units'", day).toArray()[0]?.n ?? 0;
-    if (used + units > (tester === true ? LIMITS.unitsPerDayTester : LIMITS.unitsPerDay)) return { ok: false, reason: "units" };
-    this.sql.exec("INSERT INTO totals (day, kind, n) VALUES (?, 'units', ?) ON CONFLICT (day, kind) DO UPDATE SET n = n + excluded.n", day, units);
-    return { ok: true, day };
+    // A new day has a new salt, so at midnight a visitor starts again. Our own tests count for no visitor.
+    const visitor = tester === true ? "" : await digest(network(ip), this.#salt(day));
+    // No await below this line.
+    const used = (kind) => this.sql.exec("SELECT n FROM totals WHERE day = ? AND kind = ?", day, kind).toArray()[0]?.n ?? 0;
+    if (used("units") + units > (visitor ? LIMITS.unitsPerDay : LIMITS.unitsPerDayTester)) return { ok: false, reason: "units" };
+    if (visitor && used(unitsOf(visitor)) + units > LIMITS.unitsPerVisitorDay) return { ok: false, reason: "visitor" };
+    for (const kind of visitor ? ["units", unitsOf(visitor)] : ["units"]) {
+      this.sql.exec("INSERT INTO totals (day, kind, n) VALUES (?, ?, ?) ON CONFLICT (day, kind) DO UPDATE SET n = n + excluded.n", day, kind, units);
+    }
+    const id = crypto.randomUUID();
+    this.sql.exec("INSERT INTO bookings (id, day, units, visitor) VALUES (?, ?, ?, ?)", id, day, units, visitor);
+    return { ok: true, id };
   }
 
   // After the call: the real cost takes the place of the booked one. Never told means the booking stays.
-  settle({ day, units, used }) {
-    if (![units, used].every((n) => Number.isInteger(n) && n > 0)) throw new Error("bad units");
-    this.sql.exec("UPDATE totals SET n = n - ? + ? WHERE day = ? AND kind = 'units'", units, used, day);
+  // What was booked is read here, never taken from the caller. An unknown id, or one settled before, changes nothing.
+  settle({ id, used }) {
+    if (!Number.isInteger(used) || used < 1) throw new Error("bad units");
+    const booked = this.sql.exec("DELETE FROM bookings WHERE id = ? RETURNING day, units, visitor", String(id)).toArray()[0];
+    if (!booked) return;
+    this.sql.exec("UPDATE totals SET n = n - ? + ? WHERE day = ? AND kind IN ('units', ?)", booked.units, used, booked.day, unitsOf(booked.visitor));
   }
 
   #salt(day) {
@@ -127,6 +145,7 @@ export class Counter extends DurableObject {
     this.sql.exec("DELETE FROM runs WHERE at < ?", now - DAY);
     this.sql.exec("DELETE FROM hits WHERE at < ?", now - DAY);
     this.sql.exec("DELETE FROM totals WHERE day < ?", dayName(now));
+    this.sql.exec("DELETE FROM bookings WHERE day < ?", dayName(now));
     this.sql.exec("DELETE FROM salts WHERE day < ?", dayName(now - DAY));
   }
 }

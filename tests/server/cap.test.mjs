@@ -1,6 +1,7 @@
 // S17: the site stops by itself before the host's free units of the day are gone. No booking, no call.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
 import { start, issue, call, aiSays, Response, KEY } from "./harness.mjs";
 
 const words = { fixes: [{ item: 1, op: "setAttr", name: "aria-label", value: "Open the cart", why: "The button has no name.", confidence: "high" }], needsHuman: [] };
@@ -19,12 +20,139 @@ test("S17 each call is booked at its ceiling and settled at its real cost", asyn
     // 90 for the 3,000 tokens it may write, and a byte count for what it reads.
     assert.ok(during > 90 && during < 200, String(during));
     assert.equal(await booked(app), 16);
-    // Without a token count, and after a fault, the whole booking stays.
+    // Without a token count, and after a fault that is no refusal, the whole booking stays.
     app.world.ai = () => aiSays(words); await ask();
     assert.ok(await booked(app) > 16 + 90);
     const before = await booked(app);
-    app.world.ai = () => new Response("3040: capacity", { status: 429 }); await ask();
+    app.world.ai = () => new Response("3007: Request timeout after 3040 ms", { status: 408 }); await ask();
     assert.ok(await booked(app) > before + 90);
+  } finally { await app.stop(); }
+});
+
+test("S17 a call the host refused counts as one unit", async () => {
+  const app = await start(), ask = asker(app);
+  try {
+    let expected = 0;
+    for (const text of ["3040: Capacity temporarily exceeded, please try again.", "3036: You have used up your daily free allocation of 10,000 neurons.",
+      "AiError: 4006: you have used up your daily free allocation of 10,000 neurons"]) {
+      app.world.ai = () => new Response(text, { status: 429 });
+      assert.equal((await ask()).mode, "rules"); assert.equal(await booked(app), ++expected, text);
+    }
+    // A refusal that comes after we stopped waiting changes nothing: the whole booking stays.
+    let refusedAt;
+    app.world.ai = async () => { await sleep(12_800); refusedAt = Date.now(); return new Response("3040: Capacity temporarily exceeded", { status: 429 }); };
+    assert.equal((await ask()).mode, "rules"); assert.equal(refusedAt, undefined);
+    await sleep(2000);
+    assert.ok(refusedAt); assert.ok(await booked(app) > expected + 90);
+  } finally { await app.stop(); }
+});
+
+test("S17 a token count no model can hold is ignored", async () => {
+  const app = await start(), ask = asker(app);
+  try {
+    let before = 0;
+    for (const [read, written] of [[1e12, 200], [256_001, 200], [1000, 1e12]]) {
+      app.world.ai = () => answer(read, written);
+      assert.equal((await ask()).mode, "ai");
+      const now = await booked(app);
+      assert.ok(now > before + 90 && now < before + 200, `${read} ${written}: ${now}`); before = now;
+    }
+    app.world.ai = () => answer(256_000, 200); await ask();
+    assert.equal(await booked(app), before + 2566);
+  } finally { await app.stop(); }
+});
+
+test("S17 characters that grow in the question cost no more than a space", async () => {
+  const app = await start(), ask = asker(app);
+  try {
+    app.world.ai = () => aiSays(words);
+    const cost = async (c) => {
+      const before = await booked(app); app.world.calls.length = 0;
+      const items = Array.from({ length: 12 }, (_, i) => issue({ id: `b${i}`, rule: `button-name${c.repeat(20)}`, html: `<b title="${c.repeat(2000)}"></b>`, context: c.repeat(490) }));
+      await ask({}, call(items, { page: { title: c.repeat(200), lang: c.repeat(100), url: "" } }));
+      const [made] = app.modelCalls();
+      assert.doesNotMatch(made.body.input.messages[1].content, /\\u[0-9a-f]{4}|\\[bfnrt]/);
+      return await booked(app) - before;
+    };
+    const plain = await cost(" ");
+    for (const c of ["\u0001", "\u0000", "\u001f", "\n", "\u007f", "\ud800"]) assert.equal(await cost(c), plain, JSON.stringify(c));
+    // Written as an entity it is the same character.
+    app.world.calls.length = 0; await ask({}, call([issue({ context: "text near it: a&#1;b\ud83d\ude00" })]));
+    assert.match(app.modelCalls()[0].body.input.messages[1].content, /a b\ud83d\ude00/);
+  } finally { await app.stop(); }
+});
+
+test("S17 one visitor cannot use up the day for the others", async () => {
+  const app = await start(), ask = asker(app);
+  try {
+    const counter = await app.counter(), ip = "198.51.100.77";
+    app.world.ai = () => aiSays(words);
+    // Many calls at one moment: the visitor's own limit holds, and the notice is the one for limits.
+    await counter.book({ units: 1600, ip });
+    const all = await Promise.all(Array.from({ length: 12 }, () => ask({ ip })));
+    const made = app.modelCalls().length;
+    assert.ok(made >= 2 && made < 5, String(made)); assert.ok(await booked(app) <= 2000);
+    assert.equal(all.filter((data) => data.mode === "ai").length, made);
+    assert.equal(all.filter((data) => data.mode === "rules" && data.notice === "limit").length, 12 - made);
+    // Others, and our own test from the same address, still get the AI. Our tests take nothing from that visitor.
+    assert.equal((await ask()).mode, "ai"); assert.equal((await ask({ ip, ...TEST_KEY })).mode, "ai");
+    // The address itself is never kept, only its digest.
+    for (const table of ["totals", "bookings"]) assert.ok(!JSON.stringify(await counter.rows(table)).includes(ip));
+    // A new day starts at midnight UTC, and yesterday's rows go.
+    await counter.set({ shift: 86_400_000 }); assert.equal((await ask({ ip })).mode, "ai");
+    const days = new Set([...await counter.rows("totals"), ...await counter.rows("bookings")].map((row) => row.day)); assert.equal(days.size, 1);
+  } finally { await app.stop(); }
+});
+
+test("S17 the visitor's count follows the real cost, exactly to the limit", async () => {
+  const app = await start();
+  try {
+    const counter = await app.counter(), ip = "2001:db8:1:2::1", same = "2001:db8:1:2::9";
+    const first = await counter.book({ units: 2000, ip });
+    assert.equal((await counter.book({ units: 1, ip: same })).reason, "visitor");
+    await counter.settle({ id: first.id, used: 500 });
+    assert.equal((await counter.book({ units: 1501, ip })).reason, "visitor");
+    assert.equal((await counter.book({ units: 1500, ip: same })).ok, true);
+    assert.equal((await counter.book({ units: 5000, ip, tester: true })).ok, true);
+    assert.equal((await counter.book({ units: 1, ip, tester: true })).reason, "units");
+    assert.equal(await booked(app), 7000);
+  } finally { await app.stop(); }
+});
+
+test("S17 a booking is settled once, with its own numbers", async () => {
+  const app = await start();
+  try {
+    const counter = await app.counter(), ip = "203.0.113.200";
+    const { id } = await counter.book({ units: 200, ip });
+    for (const used of [0, -5, 1.5, NaN, "9", undefined]) await assert.rejects(async () => counter.settle({ id, used }));
+    await counter.settle({ id, units: 1_000_000, used: 10 }); assert.equal(await booked(app), 10);
+    for (const again of [id, "made-up", undefined, null]) await counter.settle({ id: again, units: 1_000_000, used: 1 });
+    assert.equal(await booked(app), 10); assert.equal((await counter.rows("bookings")).length, 0);
+    // Settled after midnight, it corrects the day it was booked on.
+    const late = await counter.book({ units: 200, ip });
+    await counter.set({ shift: 86_400_000 }); await counter.book({ units: 50, ip }); await counter.settle({ id: late.id, used: 5 });
+    assert.deepEqual((await counter.rows("totals")).filter((row) => row.kind === "units").map((row) => row.n).sort((a, b) => a - b), [15, 50]);
+  } finally { await app.stop(); }
+});
+
+test("S17 old and new copies of site and counter never call without a booking", async () => {
+  const app = await start(), ask = asker(app);
+  try {
+    const counter = await app.counter();
+    // New site, old counter: booked and settled as before.
+    await counter.set({ mode: "old" });
+    let during; app.world.ai = async () => { during = await booked(app); return answer(1000, 200); };
+    assert.equal((await ask()).mode, "ai"); assert.ok(during > 90); assert.equal(await booked(app), 16);
+    await counter.units(8990); app.world.calls.length = 0;
+    assert.equal((await ask()).notice, "units"); assert.equal(app.modelCalls().length, 0);
+    // The counter changes between the booking and its end: the whole booking stays.
+    await counter.units(100);
+    app.world.ai = async () => { during = await booked(app); await counter.set({ mode: "" }); return answer(1000, 200); };
+    assert.equal((await ask()).mode, "ai"); assert.equal(await booked(app), during);
+    // Old site, new counter: it names no visitor, so it gets no booking and makes no call.
+    for (const tester of [false, true]) assert.deepEqual({ ...await counter.book({ units: 100, tester }) }, { ok: false, reason: "off" });
+    await counter.settle({ day: new Date().toISOString().slice(0, 10), units: 90, used: 1 });
+    assert.equal(await booked(app), during);
   } finally { await app.stop(); }
 });
 

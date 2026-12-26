@@ -65,8 +65,8 @@ const NOTE = {
   "css-blocked": "Some of the page's styles did not load. Its colours are judged without them, so look at colour repairs closely.",
   truncated: "The page is long. We read the first 3 MB and left the rest alone.",
   "js-only": "Parts of this page are drawn by scripts, which we do not run. Those parts were not checked.",
-  limit: "The limit on AI calls was reached. What came after it was repaired by fixed rules only, and missing words are left for you. Try again in an hour.",
-  units: "Today's free AI units are used up. They come back at midnight UTC, 5:30 am in India. Until then fixed rules do the repairs, and missing words, such as image descriptions, are left for you.",
+  limit: "The limit on AI calls was reached. What came after it was repaired by fixed rules only, and missing words are left for you. Try again in an hour. If the AI is still off then, it comes back at midnight UTC, 5:30 am in India.",
+  units: "Today's free AI units are used up or nearly used up. They come back at midnight UTC, 5:30 am in India. Until then fixed rules do the repairs, and missing words, such as image descriptions, are left for you.",
   off: "The AI is switched off on this copy of the site, so this run uses fixed rules only. Missing words, such as image descriptions, are left for you.",
   rules: "The AI model is not available, so this run uses fixed rules only. Missing words, such as image descriptions, are left for you.",
 };
@@ -302,7 +302,7 @@ function onStep(d) {
 function onMeta(d) {
   S.meta = d;
   if (d.title) $("#caption").textContent = `${d.title}. A copy in your browser, the live site is not touched.`;
-  const notes = d.notes || [], r = results?.lastRealRun, spent = notes.includes("units"), told = spent || notes.includes("off");
+  const notes = d.notes || [], r = results?.lastRealRun, spent = notes.includes("units"), told = ["limit", "units", "off"].some(n => notes.includes(n));
   const lines = [...notes, ...(d.mode === "rules" && !told ? ["rules"] : [])].map(n => n === "saved"
     ? `The AI wrote these repairs on ${day(d.saved)} and we saved them, so a sample uses no AI units. The page is counted and every repair is tested now, in your browser.` : NOTE[n]);
   if (spent && r) lines.push(`Last run with the AI: ${r.title || r.url}, ${moment(r.at)}. Automatic checks failing went from ${r.before} to ${r.after}.`);

@@ -19,6 +19,15 @@ test('E15 a local OpenAI-style address answers through our own server code', asy
     assert.deepEqual([d.mode, d.model, d.fixes[0].patch.value], ['ai', 'development any-model', 'Open the cart']);
     assert.equal(seen[0][0], '/v1/chat/completions'); assert.equal(seen[0][1].model, 'any-model'); assert.ok(seen[0][1].messages.length === 2);
   } finally { await own.stop(); s.close(); }
+  /* A redirect could lead off this machine, so none is followed. */
+  const asked = [], target = createServer((q, a) => { asked.push(q.url); a.end('{}'); });
+  await new Promise((r) => target.listen(0, '127.0.0.1', r));
+  const sender = createServer((q, a) => { q.resume(); a.writeHead(307, { location: `http://127.0.0.1:${target.address().port}/taken` }).end(); });
+  await new Promise((r) => sender.listen(0, '127.0.0.1', r));
+  const sent = await local(`http://127.0.0.1:${sender.address().port}/v1`, 'any-model');
+  try {
+    assert.equal((await sent.fix(call([issue()]))).mode, 'rules'); assert.deepEqual(asked, []);
+  } finally { await sent.stop(); sender.close(); target.close(); }
   await assert.rejects(local('https://api.example.com/v1', 'm'), /on this machine/);
   await assert.rejects(local('http://localhost:1/v1'), /MODEL is missing/);
 });

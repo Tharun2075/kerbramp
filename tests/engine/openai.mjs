@@ -9,7 +9,7 @@ export async function local(address, model) {
   const app = await start({ prices: ['1', '1'], model: `development ${model}` });
   app.world.ai = async ({ body }) => {
     const { messages, max_tokens, temperature } = body.input;
-    const r = await fetch(`${base.href.replace(/\/$/, '')}/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, messages, max_tokens, temperature }) });
+    const r = await fetch(`${base.href.replace(/\/$/, '')}/chat/completions`, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, messages, max_tokens, temperature }) });
     return new Response(await r.text(), { status: r.status });
   };
   return { fix: async (body) => (await app.fix(body, { country: 'DE', headers: { 'x-kr-key': KEY } })).json(), stop: () => app.stop() };

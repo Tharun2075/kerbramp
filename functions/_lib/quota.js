@@ -21,10 +21,11 @@ export async function takeSlot(env, slot) {
 
 // Books the most a call to the host's model can cost. Without a booking the call must not be made.
 // Gives {ok:true, settle(used)} or {ok:false, reason}.
-export async function bookUnits(env, units, tester) {
-  const answer = await ask(env, (counter) => counter.book({ units, tester }));
+export async function bookUnits(env, units, tester, ip) {
+  const answer = await ask(env, (counter) => counter.book({ units, tester, ip }));
   if (answer?.ok !== true) return { ok: false, reason: answer?.reason ?? "broken" };
-  return { ok: true, settle: (used) => ask(env, (counter) => counter.settle({ day: answer.day, units, used })) };
+  // The counter goes by the id. An older one gives no id and needs the day and the units.
+  return { ok: true, settle: (used) => ask(env, (counter) => counter.settle({ id: answer.id, day: answer.day, units, used })) };
 }
 
 export const visitorIp = (request) => request.headers.get("cf-connecting-ip") || "unknown";

@@ -18,15 +18,22 @@ test("U3 every error code has its own plain sentence and a next step", async () 
 });
 test("U3 every note is shown, and rules mode says so", async () => {
   const p = await k.open({ fake: { notes: ["css-blocked", "truncated", "js-only", "limit"], mode: "rules" } }); await run(p);
-  const n = await p.locator("#notes .notice").allInnerTexts(); assert.equal(n.length, 5); assert.equal(new Set(n).size, 5); assert.match(n[4], /fixed rules only/);
+  const n = await p.locator("#notes .notice").allInnerTexts(); assert.equal(n.length, 4); assert.equal(new Set(n).size, 4); assert.match(n[3], /fixed rules/);
   assert.doesNotMatch(await p.innerText("#review"), /the AI wrote/);
+  const q = await k.open({ fake: { notes: ["truncated"], mode: "rules" } }); await run(q);
+  const m = await q.locator("#notes .notice").allInnerTexts(); assert.equal(m.length, 2); assert.match(m[1], /not available.*fixed rules only/);
+});
+test("U3 a reached limit is said once, and the time is true for the hour and for the day", async () => {
+  const p = await k.open({ fake: { notes: ["limit"], mode: "rules" } }); await run(p);
+  const n = await p.locator("#notes .notice").allInnerTexts(); assert.equal(n.length, 1);
+  assert.match(n[0], /limit on AI calls.*fixed rules.*in an hour.*midnight UTC, 5:30 am in India/); assert.doesNotMatch(n[0], /not available|units/);
 });
 test("U3 used-up AI units are said plainly, next to the last run that had the AI", async () => {
   const example = JSON.parse(await readFile(new URL("../fixtures/results.example.json", import.meta.url))), full = await kit(example), r = example.lastRealRun;
   try {
     const p = await full.open({ fake: { notes: ["units"], mode: "rules" } }); await run(p);
     const n = await p.locator("#notes .notice").allInnerTexts(); assert.equal(n.length, 2);
-    assert.match(n[0], /free AI units are used up.*midnight UTC, 5:30 am in India.*fixed rules/);
+    assert.match(n[0], /free AI units are used up or nearly used up.*midnight UTC, 5:30 am in India.*fixed rules/);
     assert.ok([r.title, "1 January 2026, 00:00 UTC", `from ${r.before} to ${r.after}`].every(t => n[1].includes(t)), n[1]);
     assert.doesNotMatch(await p.innerText("#review"), /the AI wrote/); assert.deepEqual(p.problems, []);
   } finally { await full.close(); }

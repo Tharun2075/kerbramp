@@ -55,12 +55,15 @@ const ANSWER_SCHEMA = {
   required: ["fixes", "needsHuman"],
 };
 
+// Control characters and halves of a pair say nothing, and JSON writes each as up to six. They become a space:
+// before the scrubbing, so they hide nothing from it, and after it, because it decodes entities.
+const plain = (value) => typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f\ud800-\udfff]/gu, " ") : value;
 const question = (page, issues) => JSON.stringify({
-  page: { title: scrubText(page.title), lang: scrubText(page.lang) },
+  page: { title: scrubText(plain(page.title)), lang: scrubText(plain(page.lang)) },
   items: issues.map((issue, i) => ({
-    item: i + 1, rule: issue.rule, html: scrubMarkup(issue.html), hint: scrubHint(issue.context),
+    item: i + 1, rule: issue.rule, html: scrubMarkup(plain(issue.html)), hint: scrubHint(plain(issue.context)),
   })),
-});
+}, (_, value) => plain(value));
 
 // Stops waiting after the limit, whatever the call behind it does.
 async function inTime(work) {
@@ -101,13 +104,17 @@ async function askGemini(env, page, issues) {
 // The host counts units: so many per million tokens read and written. The prices stand beside the model's name.
 const MOST_WORDS_OUT = 3000;
 const MOST_TOKENS_PER_PICTURE = 1200;
+// The model holds no more than this, so a higher count is a mistake.
+const MOST_TOKENS = 256_000;
+// The host refused the call: 3036 and 4006 say the free units are gone, 3040 that it is too busy.
+const REFUSED = /^(?:\w*Error: )*(?:3036|3040|4006)\b/;
 function price(env, read, written) {
   const [perRead, perWritten] = [Number(env.CF_UNITS_IN), Number(env.CF_UNITS_OUT)];
   if (!(perRead > 0 && perWritten > 0)) throw new Error("no price for this model");
   return Math.max(1, Math.ceil((read * perRead + written * perWritten) / 1_000_000));
 }
 
-async function askWorkersAi(env, page, issues, tester) {
+async function askWorkersAi(env, page, issues, tester, ip) {
   const parts = [{ type: "text", text: question(page, issues) }];
   issues.forEach((issue, i) => {
     if (!issue.image) return;
@@ -116,15 +123,21 @@ async function askWorkersAi(env, page, issues, tester) {
   // A token is never shorter than one byte, so the byte count is a ceiling. 500 covers the frame around the messages.
   const bytes = new TextEncoder().encode(INSTRUCTIONS + parts.map((part) => part.text ?? "").join("")).length;
   const pictures = parts.filter((part) => part.type === "image_url").length;
-  const booking = await bookUnits(env, price(env, bytes + 500 + pictures * MOST_TOKENS_PER_PICTURE, MOST_WORDS_OUT), tester);
+  const booking = await bookUnits(env, price(env, bytes + 500 + pictures * MOST_TOKENS_PER_PICTURE, MOST_WORDS_OUT), tester, ip);
   if (!booking.ok) throw new Error(`not booked: ${booking.reason}`);
-  const answer = await inTime(() => env.AI.run(env.CF_MODEL, {
+  const call = inTime(() => env.AI.run(env.CF_MODEL, {
     messages: [{ role: "system", content: INSTRUCTIONS }, { role: "user", content: parts.length > 1 ? parts : parts[0].text }],
     max_tokens: MOST_WORDS_OUT, temperature: 0.2, chat_template_kwargs: { enable_thinking: false },
   }));
+  let answer;
+  try { answer = await call; } catch (error) {
+    // A refused call did no work. Too late, or any other fault: it may have, so the full booking stays.
+    if (REFUSED.test(String(error?.message))) await booking.settle(1);
+    throw error;
+  }
   const { prompt_tokens: read, completion_tokens: written } = answer?.usage ?? {};
-  // No token count in the answer: the full booking stays.
-  if (read > 0 && written > 0) await booking.settle(price(env, read, written));
+  // No token count in the answer, or an impossible one: the full booking stays.
+  if ([read, written].every((n) => n > 0 && n <= MOST_TOKENS)) await booking.settle(price(env, read, written));
   return answer?.response ?? answer?.choices?.[0]?.message?.content ??
     (answer?.output ?? []).filter((part) => part?.type === "message").flatMap((part) => part.content ?? []).map((part) => part?.text ?? "").join("");
 }
@@ -170,10 +183,11 @@ async function remembered(model, page, sent) {
 const UNITS_GONE = /\b(3036|4006)\b|daily free allocation|^not booked: units$/i;
 
 // Tries each model in turn. `accept` turns raw answers into usable ones; an empty result means "next".
-// `fresh` marks our own test: it skips the store, so a repeated test really asks again. `spent` says the free units of the day are gone.
-export async function askModels(env, country, page, issues, accept, fresh = false) {
+// `fresh` marks our own test: it skips the store, so a repeated test really asks again. `spent` names the notice when units ran out:
+// "units" for the free units of the day, "limit" for this visitor's share of them. `ip` is the visitor's address.
+export async function askModels(env, country, page, issues, accept, fresh, ip) {
   const chain = [];
-  let spent = false;
+  let spent = null;
   // A picture nobody attached cannot be described, so that item is not sent.
   const sent = issues.filter((issue) => !isPicture(issue.rule) || issue.image);
   if (!sent.length) return { answers: null, spent };
@@ -185,7 +199,7 @@ export async function askModels(env, country, page, issues, accept, fresh = fals
     try {
       const store = fresh ? null : await remembered(model, page, sent);
       const known = await store?.read();
-      const answer = known ?? await ask(env, page, sent, fresh);
+      const answer = known ?? await ask(env, page, sent, fresh, ip);
       const answers = accept(parse(answer, sent));
       if (answers.size) {
         if (store && known === undefined) await store.keep(typeof answer === "string" ? answer : JSON.stringify(answer));
@@ -194,7 +208,8 @@ export async function askModels(env, country, page, issues, accept, fresh = fals
       console.log(`${model}: nothing usable for ${sent.length} items`);
     } catch (error) {
       // Out of quota, late or unreadable: the next one is tried. The log gets the reason, never the page.
-      if (ask === askWorkersAi && UNITS_GONE.test(String(error?.message))) spent = true;
+      if (ask === askWorkersAi && UNITS_GONE.test(String(error?.message))) spent = "units";
+      if (error?.message === "not booked: visitor") spent = "limit";
       console.log(`${model}: ${error instanceof SyntaxError ? "unreadable JSON" : String(error?.message).slice(0, 160)}`);
     }
   }
