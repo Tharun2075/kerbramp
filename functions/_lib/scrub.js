@@ -27,12 +27,12 @@ const DROPPED = new RegExp(`(?<=["'\\s/])(?:value|srcdoc|srcset|nonce|integrity|
 const TEXTAREA = /(<textarea\b(?:"[^"]*"|'[^']*'|[^"'>])*>)[\s\S]*?(<\/textarea|$)/gi;
 
 export function scrubMarkup(html) {
-  return html.replace(TEXTAREA, "$1$2").split(DRAWN).filter((_, i) => i % 6 < 3).map((part, i) => i % 3 ? part : scrubRest(part)).join("");
+  // Whole attributes go first, while their quotes are still in one piece.
+  return html.replace(TEXTAREA, "$1$2").replace(DROPPED, "").split(DRAWN).filter((_, i) => i % 6 < 3).map((part, i) => i % 3 ? part : scrubRest(part)).join("");
 }
 
 function scrubRest(html) {
   return scrubText(html
-    .replace(DROPPED, "")
     .replace(/\b(mailto|tel|sms|callto):[^\s"'<>]*/gi, "$1:")
     .replace(/\bdata:[^\s"'<>)]*/gi, "data:")
     .replace(/((?:https?:)?\/[^\s"'<>?#]*|=\s*["']?[^\s"'<>?#]*)[?#][^\s"'<>]*/gi, "$1"));

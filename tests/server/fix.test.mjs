@@ -379,3 +379,8 @@ test("icon drawings and dates survive the clean-up; phone numbers and typed text
   for (const html of ['<a title="+91 98480 12345">x</a>', '<path d="98480 12345 67">', '<b points="call 98480 12345">', '<b transform="98480 12345">', '<textarea>a d="M98480 12345 67" secret 98480 12345</textarea>', '<textarea> points="1 2" my secret</textarea>'])
     assert.ok(!/98480|secret/.test(scrubMarkup(html)), html);
 });
+
+test("a drawing inside a hidden attribute does not let the rest of it out", () => {
+  for (const name of ["data-x", "value", "srcdoc", "onclick", "nonce"]) for (const shape of ["<path d='M1 2'>", "<g transform='scale(2)'>", "<svg viewBox='0 0 1 1'>", "<b points='1 2'>"])
+    assert.doesNotMatch(scrubMarkup(`<div ${name}="${shape} secret-token</b>" title="ok">`), /secret/, `${name} ${shape}`);
+});
