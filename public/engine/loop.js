@@ -171,7 +171,14 @@ class Engine extends EventTarget {
           why: `This small picture sits inside a link or button that already says "${cut(d.quiet, 80)}". A fixed rule gave it an empty description, so the words are not read out twice.` });
         return null;
       }
-      if (!d || !d.html) { this.hand(hit, whyOf(hit)); return null; }
+      if (d?.part) {
+        this.tried.add(hit.key);
+        this.plain.push({ id: String(++this.ids), hit, idx: hit.idx, pair: -1, human: false, quiet: true, patch: { op: 'setAttr', name: 'role', value: 'presentation' },
+          why: d.part === 'tab' ? 'A list item stood between a set of tabs and its tab, so the tab was not read as part of the set. A fixed rule took the list item out of the way.'
+            : 'A list item stood between a menu and its entry, so the entry was not read as part of the menu. A fixed rule took the list item out of the way.' });
+        return null;
+      }
+      if (!d || !d.html || hit.rule === 'listitem') { this.hand(hit, whyOf(hit)); return null; }
       const hash = await hash16(cut(d.tag, 100000));
       return { hit, hash, d, twins: [], image: d.img, pair: Number.isInteger(d.pair) ? d.pair : -1,
         send: { id: String(++this.ids), srcIndex: hit.idx, rule: hit.rule, selector: hit.selector || 'html', hash, html: cut(d.html, 2000), context: cut(d.context, 490), image: null } };

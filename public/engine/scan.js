@@ -27,6 +27,7 @@ const RULES = {
   'select-name': ['The list has no label, so its purpose is not read out.', 'What is chosen here?'],
   'color-contrast': ['Text is too pale to read.', 'Is this text easy to read against what is behind it?'],
   'heading-order': ['The heading skips a level.', 'Which level should this heading have?'],
+  listitem: ['This list item is not inside a list.', 'Should this be a list, or something else?'],
   'empty-heading': ['The heading is empty.', 'What should this heading say, or should it go?'],
 };
 export const repairable = (rule) => Object.hasOwn(RULES, rule);

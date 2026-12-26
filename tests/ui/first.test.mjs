@@ -36,7 +36,7 @@ test("U5 the promises are on the page, the forbidden claims are not", async () =
 test("U6 reduced motion: the count and the slider jump, nothing animates", async () => {
   const p = await k.open({ still: true, init: () => { window.slid = new Set(); const f = () => { const s = document.querySelector("#slide"); if (s) window.slid.add(s.value); requestAnimationFrame(f); }; f(); } });
   await run(p); await p.waitForTimeout(300);
-  const slid = await p.evaluate(() => [...window.slid]); assert.ok(slid.length <= 4, `slider passed ${slid}`);
+  const slid = await p.evaluate(() => [...window.slid]); assert.deepEqual(slid.filter((v) => !["30", "100", "35", "10"].includes(v)), [], `slider passed ${slid}`);
   assert.equal(await p.evaluate(() => document.getAnimations().filter(a => a.playState === "running").length), 0);
   const q = await k.open({ init: () => { window.slid = new Set(); const f = () => { const s = document.querySelector("#slide"); if (s) window.slid.add(s.value); requestAnimationFrame(f); }; f(); } });
   await run(q); await q.waitForTimeout(1200); assert.ok((await q.evaluate(() => window.slid.size)) > 8, "with motion allowed the slider glides");

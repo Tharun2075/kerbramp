@@ -38,6 +38,7 @@ const RULE = {
   "color-contrast": ["Text is too pale to read", "Text colour", "too pale"],
   "heading-order": ["A heading level is skipped", "Heading level", "level skipped"],
   "empty-heading": ["A heading is empty", "Heading text", "empty heading"],
+  "listitem": ["A list item is out of place", "Tab or menu structure", "list item out of place"],
   "video-caption": ["A video may have no captions", "Video captions", "captions?"],
   "meta-viewport": ["Zooming is blocked", "Zoom setting", "zoom blocked"],
   "input-image-alt": ["An image button has no description", "Button description", "button, no name"],
@@ -370,6 +371,7 @@ function told(f, after) {
   const role = ROLE[f.role ?? ""] ?? f.role, name = after ? f.nameAfter : f.nameBefore;
   if (isLang(f)) { const c = langOf(after ? f.after : f.before) || (after ? name : ""); return c ? `page in ${langName(c)}` : "page, language not given"; }
   if (f.rule === "heading-order") { const l = /h([1-6])/i.exec((after ? f.after : f.before) || "")?.[1]; return `heading${l ? ` level ${l}` : ""}: ${name}`; }
+  if (f.rule === "listitem") return after ? "nothing for the list item, only the tab or menu entry inside it" : "list item, outside a list";
   if (after && isImage(f) && !name) return "nothing, the image is decorative and is skipped";
   return name ? `${role}: ${name}` : `${role}, ${isImage(f) ? "no description" : "no name"}`;
 }
@@ -393,7 +395,7 @@ function review() {
   $("#review").hidden = false;
   if (words.length || plain.length) lists.append(h("p", { class: "notice", id: "notreal" }, "Below you see what a screen reader is told before and after. This does not replace testing with a real screen reader."));
   if (words.length) lists.append(group("words", S.meta.mode === "rules" ? "Words to check" : "Words the AI wrote", "Each one is a draft. Read it, change it if it is wrong, then approve or reject it.", null, words.map(wordItem)));
-  if (plain.length) lists.append(group("plain", "Repairs worked out by rules", "Colours, heading levels, label links and pictures that only repeat the words beside them. No words were written.",
+  if (plain.length) lists.append(group("plain", "Repairs worked out by rules", "Colours, heading levels, label links, tabs and menus, and pictures that only repeat the words beside them. No words were written.",
     h("button", { type: "button", id: "all", class: "main", onclick: () => { plain.forEach(f => decide(f, true)); document.querySelectorAll("#plain input").forEach(i => { i.checked = true; }); say(`${many(plain.length, "repair")} approved.`); } }, plain.length === 1 ? "Approve this repair" : `Approve all ${plain.length} rule repairs`), plain.map(plainItem)));
   if (S.people.length) lists.append(group("people", "Questions for a person", "No tool can answer these. They are not in the patch.", null, [...Map.groupBy(S.people, p => p.question + p.why).values()].map(([p, ...more]) => h("div", { class: "item" },
     h("div", null, h("h4", null, icon("ask", "ask"), p.question), h("p", { class: "where" }, p.selector),

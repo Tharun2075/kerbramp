@@ -230,6 +230,15 @@
     if (!l || l.localName !== 'label' || getA(l, 'for') || l.querySelector(FIELD) || !squash(l.textContent)) return -1;
     return order.has(l) ? order.get(l) : -1;
   }
+  /* A list item between a tab list (or menu) and its tabs hides them from each other. The W3C pattern gives the item no role of its own. */
+  function between(el) {
+    if (el.localName !== 'li' || !el.parentElement || Array.from(el.attributes).some(function (x) { return /^(role|tabindex|contenteditable|aria-.*)$/i.test(x.name); })) return '';
+    var set = (getA(el.parentElement, 'role') || '').trim().toLowerCase(), want = set === 'tablist' ? /^tab$/ : /^menu(bar)?$/.test(set) ? /^menuitem(checkbox|radio)?$/ : null, kids = Array.from(el.children), roles;
+    if (!want || Array.from(el.childNodes).some(function (x) { return x.nodeType === 3 && x.data.trim(); })) return '';
+    roles = kids.map(function (k) { return (getA(k, 'role') || '').trim().toLowerCase(); });
+    if (roles.filter(function (r) { return want.test(r); }).length !== 1 || !roles.every(function (r) { return want.test(r) || (set !== 'tablist' && r === 'menu'); })) return '';
+    return set === 'tablist' ? 'tab' : 'menu';
+  }
   function headingBefore(el) {
     var h = Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6')), i = h.indexOf(el);
     return i > 0 ? +h[i - 1].localName[1] : 0;
@@ -256,7 +265,7 @@
       if (it.last) c.push('last try failed: ' + String(it.last).slice(0, 120));
       c.push('text near it: "' + near(el).slice(0, 220) + '"');
       var pic = /^(link|button)-name$/.test(it.rule) && el.querySelector('img:not([alt])');
-      return { idx: it.idx, quiet: it.rule === 'image-alt' ? mask(beside(el)).slice(0, 80) : '', picture: pic && order.has(pic) ? order.get(pic) : -1, tag: tag, same: same && it.rule + ' ' + (it.last || '') + ' ' + same, html: cut(tag + mask(inner) + (el.localName === 'html' ? '' : '</' + el.localName + '>'), 2000),
+      return { idx: it.idx, part: it.rule === 'listitem' ? between(el) : '', quiet: it.rule === 'image-alt' ? mask(beside(el)).slice(0, 80) : '', picture: pic && order.has(pic) ? order.get(pic) : -1, tag: tag, same: same && it.rule + ' ' + (it.last || '') + ' ' + same, html: cut(tag + mask(inner) + (el.localName === 'html' ? '' : '</' + el.localName + '>'), 2000),
         context: mask(c.join('; ')).slice(0, 490), pair: pair, img: el.localName === 'img' ? String(el.currentSrc || el.src || '').slice(0, 200000) : '' };
     });
   }
@@ -354,6 +363,11 @@
       if (got < want) return refuse('The suggested colour is still too pale: ' + (Math.floor(got * 10) / 10) + ' to 1.');
       return null;
     }
+    if (p.op === 'setAttr' && p.name === 'role') {
+      if (v !== 'presentation' || !between(el)) return refuse('This role cannot be given here.');
+      putAttr(el, 'role', v, log);
+      return null;
+    }
     if (p.op !== 'setAttr' || !/^(alt|aria-label|lang|title|for|id)$/.test(p.name)) return refuse('This kind of change is not allowed.');
     if (p.name === 'id' || p.name === 'for') {
       if (!/^[A-Za-z][\w:.-]{0,60}$/.test(v)) return refuse('This is not a usable id.');
@@ -430,7 +444,7 @@
     var out = [];
     touched.forEach(function (i) {
       var el = els[i], o = orig[i], had = new Map(o.attrs), set = [];
-      ['alt', 'aria-label', 'lang', 'title', 'for', 'id', 'style'].forEach(function (n) { var v = getA(el, n); if (v !== null && v !== had.get(n)) set.push([n, v]); });
+      ['alt', 'aria-label', 'lang', 'title', 'for', 'id', 'role', 'style'].forEach(function (n) { var v = getA(el, n); if (v !== null && v !== had.get(n)) set.push([n, v]); });
       out.push({ idx: i, tag: o.tag, attrs: o.attrs, newTag: el.localName, set: set, text: el.children.length ? null : el.textContent });
     });
     return { tags: orig.map(function (o) { return o.tag; }), edits: out };
