@@ -19,7 +19,7 @@ const FIELD_WORDS = {
   comment: "Comment", comments: "Comments", address: "Address", street: "Street", city: "City", zip: "Postal code",
   postcode: "Postal code", postal: "Postal code", country: "Country", state: "State", date: "Date", time: "Time",
   birthday: "Date of birth", dob: "Date of birth", age: "Age", company: "Company", subject: "Subject", url: "Web address",
-  website: "Website", phonenumber: "Phone number", companyname: "Company name", amount: "Amount", quantity: "Quantity", qty: "Quantity", number: "Number", doctor: "Doctor",
+  website: "Website", amount: "Amount", quantity: "Quantity", qty: "Quantity", number: "Number", doctor: "Doctor",
   service: "Service", department: "Department",
 };
 const FIELD_TYPES = {
@@ -46,9 +46,7 @@ function lookUp(words, hints) {
 }
 
 // Words that say what kind of thing it is, never what it does.
-const PLAIN = new Set(["btn", "button", "icon", "ico", "fa", "fas", "far", "js", "open", "toggle", "input", "field", "primary", "secondary", "bi", "modal"]);
-// Beside a direction these say nothing more; "nav-arrow" is not a menu.
-const ARROW = new Set(["arrow", "slick"]), WAYS = new Set(["Next", "Previous", "Back"]);
+const PLAIN = new Set(["btn", "button", "icon", "ico", "fa", "fas", "far", "js", "open", "toggle", "input", "field"]);
 
 // Sure only when all clues together hold one known word and that word is the whole of a clue: "no-print" is not "Print".
 function sure(words, hints, known) {
@@ -61,16 +59,15 @@ function sure(words, hints, known) {
       const pair = parts[i] + (parts[i + 1] ?? "");
       if (Object.hasOwn(words, pair)) { found.add(words[pair]); here++; if (pair !== parts[i]) i++; }
       else if (Object.hasOwn(words, parts[i])) { found.add(words[parts[i]]); here++; }
-      else if (!PLAIN.has(parts[i]) && !(ARROW.has(parts[i]) && WAYS.has(known))) rest++;
+      else if (!PLAIN.has(parts[i])) rest++;
     }
     if (here && !rest) whole = true;
   }
   return whole && found.size === 1 && found.has(known);
 }
 
-// Words for people, not a code such as "btn-01", "nav-link" or "0". A hyphen is one of theirs only after a capital, or in a script without them.
-const wording = (text) => /\s/.test(text) ? /[\p{L}\p{M}]{2}/u.test(text) : text === "24/7" || /^(?:\p{L}-)?[\p{L}\p{M}'\u2019]+[.\u2026!?:*]*$/u.test(text)
-  || (/^[\p{Lu}\p{Lo}][\p{L}\p{M}'\u2019]*(?:-[\p{L}\p{M}'\u2019]+)+[.\u2026!?:*]*$/u.test(text) && !pieces(text).some((part) => PLAIN.has(part)));
+// Words for people, not a code such as "btn-01" or "0".
+const wording = (text) => /\s/.test(text) ? /[\p{L}\p{M}]{2}/u.test(text) : /^(?:\p{L}-)?[\p{L}\p{M}'\u2019]+[.\u2026!?:*]*$/u.test(text);
 
 // Text an author wrote for people. Anything with personal data in it is not used.
 function said(value) {
