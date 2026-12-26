@@ -18,3 +18,11 @@ test('E20 icon links to one address are named each by its own icon', () => use({
   await g.run({ html: doc('<a href="/x"></a><p>One</p><a href="/x"></a>') });
   assert.equal(sent(g).length, 1, 'links with nothing inside still share a question');
 }));
+
+test('E21 an attribute named like a built-in does not end the run', () => use({}, async (g) => {
+  for (const name of ['constructor', '__proto__', 'toString', 'hasownproperty']) {
+    const r = await g.run({ html: doc(`<button ${name}="1"></button><img src="data:,a">`) });
+    assert.equal(r.error, null, name);
+    assert.equal(r.done.fixes >= 1 && r.fixes.some((f) => f.rule === 'image-alt' && f.state === 'applied'), true, name);
+  }
+}));
