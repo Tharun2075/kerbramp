@@ -141,9 +141,13 @@ test("S2 broken bodies for fix are refused and cost no slot", async () => {
     "picture over 60 KB": call([issue({ rule: "image-alt", html: "<img src=a.png>", image: { mime: "image/jpeg", b64: "/9j/" + "A".repeat(84_000) } })]),
   };
   for (const [name, body] of Object.entries(bodies)) {
-    const response = await app.fix(body, { ip });
-    assert.equal(response.status, 400, name);
-    await refused(response, 400, "bad_input");
+    // A huge body is refused before it has all arrived, so the sending side can lose its line first (EPIPE). Only that is asked again.
+    for (let left = 5; ; left--) try {
+      const response = await app.fix(body, { ip });
+      assert.equal(response.status, 400, name);
+      await refused(response, 400, "bad_input");
+      break;
+    } catch (e) { if (name !== "body of 5 MB" || !left || !(e instanceof TypeError)) throw e; }
   }
   assert.equal((await (await app.counter()).rows("runs")).length, slots);
   const none = await app.fix(call([]), { ip });
