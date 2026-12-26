@@ -266,6 +266,17 @@
     }
     return '';
   }
+  /* The words on it that the browser really shows, in the order of the code. */
+  function wordsShown(el) {
+    for (var walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), t = [], n; (n = walk.nextNode());) {
+      var home = n.parentElement;
+      if (!n.data.trim() || home.closest('[aria-hidden="true"]') || home.closest('svg title,svg desc,svg metadata,svg defs,svg symbol')) continue;
+      var r = document.createRange(), s = getComputedStyle(home);
+      r.selectNodeContents(n);
+      if (r.getClientRects().length && parseFloat(s.fontSize) > 0 && axe.commons.dom.isVisibleOnScreen(home)) t.push(n.data);
+    }
+    return squash(t.join(' ')).replace(/"/g, "'");
+  }
   /* The classes of the two elements around it, no further than its list item. */
   function around(el) {
     for (var e = el.parentElement, i = 0, t = []; e && i < 2; e = e.localName === 'li' ? null : e.parentElement, i++) t.push(squash(getA(e, 'class') || ''));
@@ -284,6 +295,7 @@
         same = [d.fgColor, d.bgColor, want].join(' ');
         c.push('text ' + d.fgColor + ' on ' + d.bgColor + ', contrast ' + d.contrastRatio + ', needs ' + want + ', nearest passing text colour ' + nearest(rgb(d.fgColor), backs(el, rgb(d.bgColor)), want, faded(el)));
       }
+      if (it.rule === 'label-content-name-mismatch') { var words = withTree(function () { return wordsShown(el); }); if (words.length <= 200) c.push('words shown: "' + words + '"'); }
       if (it.rule === 'heading-order') { var hb = headingBefore(el); c.push('previous heading level: ' + (hb || 'none') + ', suggested level: h' + Math.min(6, hb + 1)); }
       if (pair >= 0) c.push('unattached label right before it: "' + squash(els[pair].textContent).slice(0, 80) + '" (answer setAttr id to join them)');
       if (getA(el, 'placeholder')) c.push('placeholder: "' + getA(el, 'placeholder').slice(0, 80) + '"');

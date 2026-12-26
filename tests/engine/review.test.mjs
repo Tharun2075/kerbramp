@@ -36,6 +36,14 @@ test('E26 links share an answer only when all their code is the same', () => use
   assert.deepEqual(sent(g).map((i) => /facebook/.test(i.html)), [true, false], 'an empty copy of an unclosed link shares, another empty link does not');
 }));
 
+test('E27 only words the browser really shows are told as shown', () => use({}, async (g) => {
+  const css = '<style>.a{display:none}.b{visibility:hidden}.c{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}.d{opacity:0}.e{position:absolute;left:-9999px}.f{font-size:0}</style>';
+  const inner = [...'abcdef'].map((c) => `Home page<span class="${c}">secret menu</span>`).concat('<template>secret menu</template>Home page', 'Home <b>page</b><i aria-hidden="true">secret</i>');
+  await g.run({ html: doc(css + inner.map((x, i) => `<p><a href="/${i}" aria-label="Go">${x}</a></p>`).join('')) });
+  const told = sent(g).filter((i) => i.rule === 'label-content-name-mismatch').map((i) => /words shown: "([^"]*)"/.exec(i.context)?.[1]).slice(0, inner.length);
+  assert.deepEqual(told, inner.map(() => 'Home page'));
+}));
+
 test('E21 an attribute named like a built-in does not end the run', () => use({}, async (g) => {
   for (const name of ['constructor', '__proto__', 'toString', 'hasownproperty']) {
     const r = await g.run({ html: doc(`<button ${name}="1"></button><img src="data:,a">`) });

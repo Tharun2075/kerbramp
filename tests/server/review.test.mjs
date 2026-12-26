@@ -9,7 +9,7 @@ let app;
 before(async () => { app = await start(); });
 after(() => app.stop());
 
-const rule = (name, html) => byRule(issue({ rule: name, html, context: "" }), { lang: "en" });
+const rule = (name, html, context = "") => byRule(issue({ rule: name, html, context }), { lang: "en" });
 const button = (attrs, inner = "") => rule("button-name", `<button ${attrs}>${inner}</button>`);
 
 test("S16 a fixed rule is sure only when one known word is the whole clue", () => {
@@ -70,13 +70,16 @@ test("S18 a sure fixed rule is used before an unsure model answer", async () => 
 });
 
 test("S19 the spoken name never gains words nobody sees, nor a bare symbol", () => {
-  const spoken = (inner, name = "Go") => rule("label-content-name-mismatch", `<a href="/" aria-label="${name}">${inner}</a>`);
+  const spoken = (inner, name = "Go", shown = inner.replace(/<[^>]*>/g, "")) => rule("label-content-name-mismatch", `<a href="/" aria-label="${name}">${inner}</a>`, `words shown: "${shown}"`);
   for (const [inner, name] of [
     ['Home page<span style="display:none">secret menu</span>'], ["Home page<span hidden>secret menu</span>"], ['Home page<span class="hidden">secret menu</span>'],
     ['<svg aria-hidden="true"><title>glyph</title></svg>Home page'], ["<svg><title>glyph</title></svg>Home page"], ['<b aria-hidden="true"><i>x</i> y</b>Home page'],
     ["→", "Next"], ["X", "Close"], ["×", "Close"],
   ]) assert.ok(spoken(inner, name).person, inner);
   assert.equal(spoken("Home <b>page</b>").patch.value, "Home page, Go");
+  assert.ok(spoken('Home page<span class="d-none">secret menu</span>', "Go", "Home page").person, "words the browser does not show");
+  assert.ok(rule("label-content-name-mismatch", '<a href="/" aria-label="Go">Home page</a>').person, "the page did not say what it shows");
+  assert.equal(spoken("<template>ghost words</template>Home page", "Go", "Home page").patch.value, "Home page, Go");
 });
 
 test("S20 a phone number inside something shaped like a drawing is masked", () => {

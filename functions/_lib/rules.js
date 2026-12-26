@@ -1,5 +1,5 @@
 // Repairs without a model. Plain word lists and arithmetic; anything else goes to a person.
-import { decode, readElement, tidy, visibleText } from "./markup.js";
+import { decode, provenText, readElement, tidy, visibleText } from "./markup.js";
 import { scrubText } from "./scrub.js";
 import { contrast, findPair, parseColour, readable, toHex } from "./colour.js";
 import { LANG, checkPatch, isPicture } from "./patches.js";
@@ -168,8 +168,7 @@ function language(page) {
 
 // The name read out must hold the words shown, or someone who says what they see cannot press it.
 function spoken(issue, element) {
-  // Text the author hid from screen readers is not part of what must be spoken.
-  const shown = visibleText(element.inner.replace(/<(\w+)\b[^>]*\baria-hidden=["']?true[^>]*>[^<]*<\/\1\s*>/gi, " "));
+  const shown = provenText(element, issue.context);
   const now = tidy(element.attrs["aria-label"] ?? "");
   if (shown && now.toLowerCase().includes(shown.toLowerCase())) return person("The name read out already holds the words shown. Someone should check whether this needs a change.");
   if (!shown || !now || element.attrs["aria-labelledby"]) return person("The name read out does not hold the words shown. Someone must choose it.");
