@@ -266,6 +266,11 @@
     }
     return '';
   }
+  /* The classes of the two elements around it, no further than its list item. */
+  function around(el) {
+    for (var e = el.parentElement, i = 0, t = []; e && i < 2; e = e.localName === 'li' ? null : e.parentElement, i++) t.push(squash(getA(e, 'class') || ''));
+    return squash(t.join(' '));
+  }
   function describe(a) {
     return a.items.map(function (it) {
       var el = els[it.idx];
@@ -273,7 +278,7 @@
       var tag = safeTag(el), inner = /^(html|body|head)$/.test(el.localName) ? '' : el.innerHTML.slice(0, 6000)
         .replace(/(<textarea[^>]*>)[\s\S]*?(<\/textarea>)/gi, '$1$2').replace(/\svalue=("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
       /* Elements with the same key can share one answer: same colours, or the same code with the same picture or address. */
-      var c = [], pair = orphanLabel(el), d = contrast[it.idx], same = '';
+      var c = [], pair = orphanLabel(el), d = contrast[it.idx], same = '', round = null; /* a text only for a link without words or a picture */
       if (it.rule === 'color-contrast' && d && d.fgColor && d.bgColor) {
         var want = parseFloat(d.expectedContrastRatio) || need(el);
         same = [d.fgColor, d.bgColor, want].join(' ');
@@ -282,16 +287,20 @@
       if (it.rule === 'heading-order') { var hb = headingBefore(el); c.push('previous heading level: ' + (hb || 'none') + ', suggested level: h' + Math.min(6, hb + 1)); }
       if (pair >= 0) c.push('unattached label right before it: "' + squash(els[pair].textContent).slice(0, 80) + '" (answer setAttr id to join them)');
       if (getA(el, 'placeholder')) c.push('placeholder: "' + getA(el, 'placeholder').slice(0, 80) + '"');
-      if (/^(image-alt|link-name|input-image-alt)$/.test(it.rule) && el.matches('[src],[href]') && el.outerHTML.length < 200000) same = el.outerHTML;
+      if (/^(image-alt|link-name|input-image-alt)$/.test(it.rule) && el.matches('[src],[href]') && el.outerHTML.length < 200000) same = squash(el.outerHTML);
+      /* A link without words or a picture may get its icon from a class around it, so that is told and is part of the key. */
+      if (it.rule === 'link-name' && !el.querySelector('img,svg') && !squash(el.textContent)) {
+        round = around(el);
+        if (round) c.push('class around it: "' + round.slice(0, 80) + '"');
+        if (same) same += ' ' + round;
+      }
       var link = el.closest('a[href]');
       if (link) c.push('link goes to: ' + (getA(link, 'href') || '').split(/[?#]/)[0].slice(0, 100)); /* what follows ? or # can hold private codes */
       if (it.last) c.push('last try failed: ' + String(it.last).slice(0, 120));
       c.push('text near it: "' + near(el).slice(0, 220) + '"');
       var pic = /^(link|button)-name$/.test(it.rule) && el.querySelector('img:not([alt])');
-      /* Links to one address with nothing in them get one name, as an unclosed link that the browser copied does. An attribute inside (an icon's class) can tell them apart. */
-      if (it.rule === 'link-name' && el.matches('[href]') && !el.querySelector('img,svg') && !Array.from(el.querySelectorAll('*')).some(function (x) { return x.attributes.length; }) && !squash(el.textContent)) same = el.cloneNode(false).outerHTML;
       var shown = el.localName === 'img' ? String(el.currentSrc || el.src || '').slice(0, 200000) : '';
-      return { idx: it.idx, part: it.rule === 'listitem' ? between(el) : '', quiet: it.rule === 'image-alt' ? mask(beside(el)).slice(0, 80) : '', picture: pic && order.has(pic) ? order.get(pic) : -1, tag: tag, same: same && it.rule + ' ' + (it.last || '') + ' ' + same, html: cut(tag + maskCode(inner) + (el.localName === 'html' ? '' : '</' + el.localName + '>'), 2000),
+      return { idx: it.idx, part: it.rule === 'listitem' ? between(el) : '', quiet: it.rule === 'image-alt' ? mask(beside(el)).slice(0, 80) : '', picture: pic && order.has(pic) ? order.get(pic) : -1, tag: tag, round: round, same: same && it.rule + ' ' + (it.last || '') + ' ' + same, html: cut(tag + maskCode(inner) + (el.localName === 'html' ? '' : '</' + el.localName + '>'), 2000),
         context: mask(c.join('; ')).slice(0, 490), pair: pair, img: el.localName === 'img' ? late(el) || shown : '', spare: late(el) && /^data:/.test(shown) ? shown : '' };
     });
   }

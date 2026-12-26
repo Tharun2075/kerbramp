@@ -19,6 +19,23 @@ test('E20 icon links to one address are named each by its own icon', () => use({
   assert.equal(sent(g).length, 1, 'links with nothing inside still share a question');
 }));
 
+test('E26 links share an answer only when all their code is the same', () => use({}, async (g) => {
+  const names = async (body) => { g.on.bodies.length = 0; const r = await g.run({ html: doc(body) }); assert.equal(r.done.after, 0, body); return r.fixes.filter((f) => f.state === 'applied').map((f) => f.nameAfter).sort(); };
+  g.on.words = { 'link-name': (i) => ({ op: 'setAttr', name: 'aria-label', value: `${/facebook|twitter/.exec(i.html + i.context)?.[0]} page` }) };
+  for (const one of [
+    (n) => `<li><a href="#"><${n}-icon></${n}-icon></a></li>`, (n) => `<li><a href="#"><span><icon-${n}></icon-${n}></span></a></li>`, (n) => `<li><a href="#"><!-- ${n} --></a></li>`,
+    (n) => `<li class="${n}"><a href="#"></a></li>`, (n) => `<li class="${n}"><span class="wrap"><a href="#"></a></span></li>`,
+  ]) {
+    assert.deepEqual(await names(`<ul>${one('facebook')}${one('twitter')}</ul>`), ['facebook page', 'twitter page'], one('facebook'));
+    assert.equal(sent(g).length, 2);
+  }
+  assert.deepEqual(await names('<ul><li class="facebook"><a href="#">\t<b></b></a></li>\n<li class="facebook"><a  href="#">\n <b></b></a></li></ul>'), ['facebook page', 'facebook page']);
+  assert.equal(sent(g).length, 1, 'links that are truly alike share a question');
+  g.on.bodies.length = 0;
+  await g.run({ html: doc('<div><a href="#"></div><div><facebook-icon></facebook-icon></div><p><a href="#"></a></p>') });
+  assert.deepEqual(sent(g).map((i) => /facebook/.test(i.html)), [true, false], 'an empty copy of an unclosed link shares, another empty link does not');
+}));
+
 test('E21 an attribute named like a built-in does not end the run', () => use({}, async (g) => {
   for (const name of ['constructor', '__proto__', 'toString', 'hasownproperty']) {
     const r = await g.run({ html: doc(`<button ${name}="1"></button><img src="data:,a">`) });

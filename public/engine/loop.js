@@ -184,7 +184,7 @@ class Engine extends EventTarget {
         send: { id: String(++this.ids), srcIndex: hit.idx, rule: hit.rule, selector: hit.selector || 'html', hash, html: cut(d.html, 2000), context: cut(d.context, 490), image: null } };
     }))).then(async (list) => {
       const first = new Map(), issues = [];
-      for (const i of list.filter(Boolean)) {
+      for (const i of await this.joined(list.filter(Boolean))) {
         const lead = i.d.same && first.get(i.d.same);
         if (lead) { lead.twins.push(i); continue; }
         if (i.d.same) first.set(i.d.same, i);
@@ -195,6 +195,16 @@ class Engine extends EventTarget {
       await this.wait(Promise.all(pictures.map(async (i) => { i.send.image = await this.picture(i.image).catch(() => null) || (i.d.spare ? await this.picture(i.d.spare).catch(() => null) : null); })));
       return issues;
     });
+  }
+
+  /* The browser makes several links of one that is never closed. A copy with nothing in it takes the answer of a copy that holds something. */
+  async joined(list) {
+    const links = list.filter((i) => i.hit.rule === 'link-name' && i.d.same), hollow = (i) => i.d.html.slice(i.d.tag.length).trim() === '</a>';
+    const pairs = links.filter(hollow).flatMap((i) => links.filter((o) => !hollow(o) && o.d.tag === i.d.tag && o.d.round === i.d.round).map((o) => [i, o]));
+    if (!pairs.length) return list;
+    const nodes = (await import('./patch.js')).sourceElements(this.source), at = (i) => nodes[i.hit.idx]?.tagName === 'a' ? nodes[i.hit.idx].sourceCodeLocation?.startOffset : undefined;
+    for (const [i, o] of pairs) if (at(i) !== undefined && at(i) === at(o)) i.d.same = o.d.same;
+    return [...list.filter((i) => !hollow(i)), ...list.filter(hollow)]; /* the copy that holds something is asked about */
   }
 
   /* The issues of one element stay together; small packs, so that answers land early. */
