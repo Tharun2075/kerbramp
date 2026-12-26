@@ -384,3 +384,9 @@ test("a drawing inside a hidden attribute does not let the rest of it out", () =
   for (const name of ["data-x", "value", "srcdoc", "onclick", "nonce"]) for (const shape of ["<path d='M1 2'>", "<g transform='scale(2)'>", "<svg viewBox='0 0 1 1'>", "<b points='1 2'>"])
     assert.doesNotMatch(scrubMarkup(`<div ${name}="${shape} secret-token</b>" title="ok">`), /secret/, `${name} ${shape}`);
 });
+
+test("S22 the live settings name one model, so a visitor from India and one from Italy get the same one", async () => {
+  const settings = await readFile(new URL("../../wrangler.toml", import.meta.url), "utf8");
+  assert.doesNotMatch(settings, /^\s*GEMINI_MODEL\s*=/m);
+  assert.match(settings, /^CF_MODEL = "@cf\/google\/gemma-4-26b-a4b-it"$/m);
+});

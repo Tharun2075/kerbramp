@@ -3,7 +3,8 @@ pages_build_output_dir = "public"
 compatibility_date = "2026-12-01"
 
 [vars]
-GEMINI_MODEL = "gemini-3.5-flash-lite"
+# One model for everyone, the one the results were counted with. The code can also ask Gemini:
+# that needs GEMINI_MODEL here and the secret GEMINI_KEY.
 CF_MODEL = "@cf/google/gemma-4-26b-a4b-it"
 # Free units per million tokens read and written, from the host's price list. Change them with the model.
 CF_UNITS_IN = "9091"
@@ -12,7 +13,7 @@ CF_UNITS_OUT = "27273"
 # Only exactly "yes" counts such a call as one unit.
 REFUSED_UNITS_FREE = "no"
 
-# Secrets, set outside this file: GEMINI_KEY, BYPASS_KEY
+# Secrets, set outside this file: BYPASS_KEY
 
 [ai]
 binding = "AI"
