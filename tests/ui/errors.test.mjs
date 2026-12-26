@@ -37,6 +37,9 @@ test("U3 used-up AI units are said plainly, next to the last run that had the AI
     assert.ok([r.title, "1 January 2026, 00:00 UTC", `from ${r.before} to ${r.after}`].every(t => n[1].includes(t)), n[1]);
     assert.doesNotMatch(await p.innerText("#review"), /the AI wrote/); assert.deepEqual(p.problems, []);
   } finally { await full.close(); }
+  // One run can meet both limits: the visitor's own and the day's. Only the day's is said, so there is one time.
+  const both = await k.open({ fake: { notes: ["limit", "units"], mode: "rules" } }); await run(both);
+  const said = await both.locator("#notes .notice").allInnerTexts(); assert.equal(said.length, 1, said.join(" | ")); assert.match(said[0], /units are used up/);
   const q = await k.open({ fake: { notes: ["units"], mode: "rules" } }); await run(q); assert.equal(await q.locator("#notes .notice").count(), 1);
 });
 test("U3 a switched-off AI is said once, plainly", async () => {

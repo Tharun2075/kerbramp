@@ -107,7 +107,7 @@ const MOST_TOKENS_PER_PICTURE = 1200;
 // The model holds no more than this, so a higher count is a mistake.
 const MOST_TOKENS = 256_000;
 // The host refused the call: 3036 and 4006 say the free units are gone, 3040 that it is too busy.
-const REFUSED = /^(?:\w*Error: )*(?:3036|3040|4006)\b/;
+const REFUSED = /^(?:\w*Error: )*(?:3036|3040|4006)(?=:|$)/;
 function price(env, read, written) {
   const [perRead, perWritten] = [Number(env.CF_UNITS_IN), Number(env.CF_UNITS_OUT)];
   if (!(perRead > 0 && perWritten > 0)) throw new Error("no price for this model");

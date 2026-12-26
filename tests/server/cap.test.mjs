@@ -58,6 +58,9 @@ test("S17 with the setting at yes, a call the host refused counts as one unit", 
       app.world.ai = () => new Response(text, { status: 429 });
       assert.equal((await ask()).mode, "rules"); assert.equal(await booked(app), ++expected, text);
     }
+    // A text that only starts with the same digits is no refusal.
+    app.world.ai = () => new Response("3040 ms passed, connection lost", { status: 500 }); await ask();
+    assert.ok(await booked(app) > expected + 90); expected = await booked(app);
     // A refusal that comes after we stopped waiting changes nothing: the whole booking stays.
     let refusedAt;
     app.world.ai = async () => { await sleep(12_800); refusedAt = Date.now(); return new Response("3040: Capacity temporarily exceeded", { status: 429 }); };
@@ -108,10 +111,10 @@ test("S17 one visitor cannot use up the day for the others", async () => {
     const counter = await app.counter(), ip = "198.51.100.77";
     app.world.ai = () => aiSays(words);
     // Many calls at one moment: the visitor's own limit holds, and the notice is the one for limits.
-    await counter.book({ units: 1600, ip });
+    await counter.book({ units: 3000, ip });
     const all = await Promise.all(Array.from({ length: 12 }, () => ask({ ip })));
     const made = app.modelCalls().length;
-    assert.ok(made >= 2 && made < 5, String(made)); assert.ok(await booked(app) <= 2000);
+    assert.ok(made >= 2 && made < 5, String(made)); assert.ok(await booked(app) <= 3400);
     assert.equal(all.filter((data) => data.mode === "ai").length, made);
     assert.equal(all.filter((data) => data.mode === "rules" && data.notice === "limit").length, 12 - made);
     // Others, and our own test from the same address, still get the AI. Our tests take nothing from that visitor.
@@ -128,14 +131,26 @@ test("S17 the visitor's count follows the real cost, exactly to the limit", asyn
   const app = await start();
   try {
     const counter = await app.counter(), ip = "2001:db8:1:2::1", same = "2001:db8:1:2::9";
-    const first = await counter.book({ units: 2000, ip });
+    const first = await counter.book({ units: 3400, ip });
     assert.equal((await counter.book({ units: 1, ip: same })).reason, "visitor");
     await counter.settle({ id: first.id, used: 500 });
-    assert.equal((await counter.book({ units: 1501, ip })).reason, "visitor");
-    assert.equal((await counter.book({ units: 1500, ip: same })).ok, true);
-    assert.equal((await counter.book({ units: 5000, ip, tester: true })).ok, true);
+    assert.equal((await counter.book({ units: 2901, ip })).reason, "visitor");
+    assert.equal((await counter.book({ units: 2900, ip: same })).ok, true);
+    assert.equal((await counter.book({ units: 3600, ip, tester: true })).ok, true);
     assert.equal((await counter.book({ units: 1, ip, tester: true })).reason, "units");
     assert.equal(await booked(app), 7000);
+  } finally { await app.stop(); }
+});
+
+test("S17 ten full runs from one address all get the AI, and a second address still has room", async () => {
+  const app = await start();
+  try {
+    const counter = await app.counter();
+    for (const ip of ["203.0.113.201", "203.0.113.202"]) for (let call = 1; call <= 80; call++) {
+      const { ok, id } = await counter.book({ units: 112, ip });
+      assert.equal(ok, true, `${ip} call ${call}`); await counter.settle({ id, used: 40 });
+    }
+    assert.equal(await booked(app), 6400);
   } finally { await app.stop(); }
 });
 

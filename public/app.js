@@ -311,7 +311,7 @@ async function offer(run) {
 function onMeta(d) {
   S.meta = d;
   if (d.title) $("#caption").textContent = `${d.title}. A copy in your browser, the live site is not touched.`;
-  const notes = d.notes || [], r = results?.lastRealRun, spent = notes.includes("units"), told = noAI(d);
+  const given = d.notes || [], notes = given.includes("units") ? given.filter(n => n !== "limit") : given, r = results?.lastRealRun, spent = notes.includes("units"), told = noAI(d);
   const lines = [...notes, ...(d.mode === "rules" && !told ? ["rules"] : [])].map(n => n === "saved"
     ? `The AI wrote these repairs on ${day(d.saved)} and we saved them, so a sample uses no AI units. The page is counted and every repair is tested now, in your browser.` : NOTE[n]);
   if (spent && r) lines.push(`Last run with the AI: ${r.title || r.url}, ${moment(r.at)}. Automatic checks failing went from ${r.before} to ${r.after}.`);

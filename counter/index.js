@@ -19,8 +19,8 @@ export const LIMITS = {
   unitsPerDay: 9000,
   // Our own tests stop here. What is left belongs to visitors.
   unitsPerDayTester: 7000,
-  // One stranger cannot use up the day for the others. An office shares one address, so it is not low.
-  unitsPerVisitorDay: 2000,
+  // One stranger cannot use up the day for the others. Ten full runs fit, for people who share one address.
+  unitsPerVisitorDay: 3400,
 };
 
 const dayName = (ms) => new Date(ms).toISOString().slice(0, 10);
