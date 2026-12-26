@@ -6,6 +6,8 @@ const PHONE = /[+(\uff0b]?\p{Nd}(?:[\s().\-\/\u2010-\u2015\u00a0]{0,3}\p{Nd}){6,
 
 // A real date is no phone number; other groups of digits in that shape may be one.
 const DATE = /^(?:(?:19|20)\d\d([-\/.])(?:0?[1-9]|1[0-2])\1(?:0?[1-9]|[12]\d|3[01])|(?:0?[1-9]|[12]\d|3[01])([-\/.])(?:0?[1-9]|[12]\d|3[01])\2(?:19|20)\d\d)$/;
+// Five digits in a row before any decimal point are no place in a drawing.
+const LONG = /(?<![\d.])\d{5}/;
 // Numbers that draw a shape. They hold no personal data, and a model can tell an arrow from a cross by them.
 const DRAWN = /(\sd=|\s(?:points|viewBox)=|\stransform=)((?<=\sd=)(["'])m[\d\s.,+\-mlhvcsqtaze]*\3|(?<=[sx]=)(["'])[\d\s.,+\-e]*\4|(?<=\stransform=)(["'])(?:(?:matrix|translate|scale|rotate|skew[xy])\([\d\s.,+\-e]*\)[\s,]*)+\5)/gi;
 
@@ -28,7 +30,7 @@ const TEXTAREA = /(<textarea\b(?:"[^"]*"|'[^']*'|[^"'>])*>)[\s\S]*?(<\/textarea|
 
 export function scrubMarkup(html) {
   // Whole attributes go first, while their quotes are still in one piece.
-  return html.replace(TEXTAREA, "$1$2").replace(DROPPED, "").split(DRAWN).filter((_, i) => i % 6 < 3).map((part, i) => i % 3 ? part : scrubRest(part)).join("");
+  return html.replace(TEXTAREA, "$1$2").replace(DROPPED, "").split(DRAWN).filter((_, i) => i % 6 < 3).map((part, i) => i % 3 && !LONG.test(part) ? part : scrubRest(part)).join("");
 }
 
 function scrubRest(html) {

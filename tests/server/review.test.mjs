@@ -62,3 +62,9 @@ test("S19 the spoken name never gains words nobody sees, nor a bare symbol", () 
   ]) assert.ok(spoken(inner, name).person, inner);
   assert.equal(spoken("Home <b>page</b>").patch.value, "Home page, Go");
 });
+
+test("S20 a phone number inside something shaped like a drawing is masked", () => {
+  for (const html of [`<p title=' d="M9876543210" '>x</p>`, '<g points="9876543210"/>', '<path d="M98765 43210">', '<svg viewBox="+919876543210">']) assert.doesNotMatch(scrubMarkup(html), /98765|43210/, html);
+  const icon = '<svg viewBox="0 0 1024 1024"><path d="M10 20 30 40 50 60 70L5.123456789 5"/></svg>';
+  assert.equal(scrubMarkup(icon), icon);
+});
