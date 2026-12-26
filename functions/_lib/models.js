@@ -33,9 +33,9 @@ What fits which rule:
 - empty-heading: setText only if the hint makes the words certain.
 
 Never write HTML in value. Never invent facts, names or numbers. Never write only "image", "button", "link" or a file name.
-A person checks every fix before it is used, so a careful draft helps. Words in class names, ids, link paths and nearby text are clues to what an element does: use them, with confidence "low".
+A person checks every fix before it is used, so a careful draft helps. Words in class names, ids, link paths and nearby text are clues to what an element does: use them. A name that rests on one weak clue gets confidence "low" and goes to a person as a draft.
 Only if nothing in the item says what the element is for, put it in needsHuman and say what a person must find out.
-"why" is one plain sentence for a person who does not write code. "confidence" is "high" only when the item itself proves the value.
+"why" is one plain sentence for a person who does not write code. "confidence" is "high" when the address, code or nearby words of the item clearly show what it is, "low" when you guess. When text near an item lists several labels, use only the one that belongs to it.
 Answer with JSON only: {"fixes":[{"item":1,"op":"","name":"","value":"","why":"","confidence":"low"}],"needsHuman":[{"item":2,"why":""}]}`;
 
 const text = { type: "string" };

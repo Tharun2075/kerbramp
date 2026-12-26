@@ -1,16 +1,19 @@
 // S3 to S9: who gets a model, what is accepted from it, and what happens without one.
 import { test, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { checkPatch } from "../../functions/_lib/patches.js";
 import { readdir, readFile } from "node:fs/promises";
 import { start, refused, Response, uuid, issue, call, geminiSays, aiSays, PROBE, MODEL, SECOND, KEY } from "./harness.mjs";
 import { readInput } from "../../functions/_lib/input.js";
+import { byRule } from "../../functions/_lib/rules.js";
+import { scrubMarkup, scrubText } from "../../functions/_lib/scrub.js";
 
 let app;
 before(async () => { app = await start(); });
 after(() => app.stop());
 
 const good = (value = "Open the shop menu") => ({
-  fixes: [{ item: 1, op: "setAttr", name: "aria-label", value, why: "The button has no name.", confidence: "low" }], needsHuman: [],
+  fixes: [{ item: 1, op: "setAttr", name: "aria-label", value, why: "The button has no name.", confidence: "high" }], needsHuman: [],
 });
 beforeEach(() => {
   app.world.calls.length = 0;
@@ -53,7 +56,7 @@ test("the answer has the agreed shape", async () => {
   assert.deepEqual(data, {
     title: "Shop", model: MODEL, mode: "ai", needsHuman: [],
     fixes: [{ id: "b1", srcIndex: 4, selector: "main > button", hash: "0123456789abcdef",
-      patch: { op: "setAttr", name: "aria-label", value: "Open the shop menu" }, why: "The button has no name.", confidence: "low" }],
+      patch: { op: "setAttr", name: "aria-label", value: "Open the shop menu" }, why: "The button has no name.", confidence: "high" }],
   });
 });
 
@@ -89,17 +92,28 @@ test("S4 lazy picture texts go to a person", async () => {
   }
 });
 
-test("colour answers must reach the ratio the finding asks for", async () => {
-  const at = (needs) => issue({ rule: "color-contrast", html: "<p>Hi</p>", context: `text #999999 on #ffffff, contrast 2.8, needs ${needs}, nearest passing text colour #767676; text near it: "Hi"` });
-  const answer = (value) => ({ fixes: [{ item: 1, op: "setStyle", name: "color", value, why: "Too pale.", confidence: "high" }], needsHuman: [] });
-  const ask = async (needs, value) => {
-    app.world.gemini = () => geminiSays(answer(value));
-    app.world.ai = () => aiSays(answer(value));
-    return read(await app.fix(call([at(needs)]), { ip: app.ip() }));
-  };
-  assert.equal((await ask(4.5, "#888888")).mode, "rules");
-  assert.equal((await ask(3, "#888888")).mode, "ai");
-  assert.equal((await ask(4.5, "#595959")).mode, "ai");
+test("colour answers must reach the ratio the finding asks for", () => {
+  const at = (needs, value) => checkPatch(issue({ rule: "color-contrast", html: "<p>Hi</p>", context: `text #999999 on #ffffff, contrast 2.8, needs ${needs}, nearest passing text colour #767676; text near it: "Hi"` }), { op: "setStyle", name: "color", value });
+  assert.equal(at(4.5, "#888888"), null);
+  assert.equal(at(3, "#888888")?.value, "#888888");
+  assert.equal(at(4.5, "#595959")?.value, "#595959");
+});
+
+test("what a rule can work out is not asked: a colour, a level, the words shown", async () => {
+  const button = issue({ id: "n1", rule: "label-content-name-mismatch", html: '<button aria-label="Listen to The Catch Up podcast"><i></i> Listen <b>28:15</b></button>', context: "" });
+  const colour = issue({ id: "c1", rule: "color-contrast", html: "<p>Hi</p>", context: 'text #999999 on #ffffff, contrast 2.8, needs 4.5, nearest passing text colour #767676; text near it: "Hi"' });
+  const same = issue({ id: "n2", rule: "label-content-name-mismatch", html: '<a href="/x" aria-label="More news">News <b>more</b></a>', context: "" });
+  const fine = issue({ id: "n3", rule: "label-content-name-mismatch", html: '<button aria-label="Listen to the podcast"><span>Listen</span><span aria-hidden="true">28:15</span></button>', context: "" });
+  app.world.calls.length = 0;
+  app.world.gemini = app.world.ai = () => aiSays({ fixes: [], needsHuman: [] });
+  const data = await read(await app.fix(call([button, colour, same, fine]), { ip: app.ip() }));
+  assert.ok(hosts().length > 0);
+  const asked = JSON.stringify(app.modelCalls().map((c) => c.body));
+  assert.ok(asked.includes("Listen to the podcast"), "only the one a rule cannot settle is asked");
+  assert.ok(!asked.includes("Catch Up") && !asked.includes("#999999") && !asked.includes("More news"));
+  assert.deepEqual(data.needsHuman.map((n) => n.id), ["n3"]);
+  const got = Object.fromEntries(data.fixes.map((f) => [f.id, f.patch.value]));
+  assert.deepEqual(got, { n1: "Listen 28:15, Listen to The Catch Up podcast", c1: "#767676", n2: "News more" });
 });
 
 test("a label next to a field or a list is joined by id", async () => {
@@ -338,4 +352,30 @@ test("S13 what follows ? or # in a link never reaches a model", async () => {
   assert.ok(app.world.calls.length > from);
   assert.ok(!sent.includes("s3cr3t"), sent.slice(0, 600));
   assert.match(sent, /link goes to: \/reset;/); assert.match(sent, /Need help\? Ask us/);
+});
+
+test("a name the model is unsure of goes to a person as a draft and is never applied", async () => {
+  const of = (confidence) => aiSays({ fixes: [{ item: 1, op: "setAttr", name: "aria-label", value: "Search", why: "Maybe.", confidence }], needsHuman: [] });
+  for (const [confidence, fixes] of [["high", 1], ["low", 0], ["medium", 0]]) {
+    app.world.ai = () => of(confidence);
+    const data = await read(await app.fix(call([issue()]), { ip: app.ip(), country: "DE" }));
+    assert.equal(data.fixes.length, fixes, confidence);
+    if (!fixes) { assert.equal(data.needsHuman.length, 1); assert.match(data.needsHuman[0].why, /draft.*"Search"/); }
+  }
+});
+
+test("a fixed rule that only guesses is held back too", () => {
+  const link = (href) => byRule(issue({ rule: "link-name", html: `<a href="${href}"></a>`, context: "" }), { lang: "en" });
+  assert.equal(link("https://shop.example/lamps-candles").confidence, "low");
+  assert.equal(link("https://www.instagram.com/shop").confidence, "high");
+  assert.equal(link("https://apps.example/app/id[phone]").patch.value, "Visit apps.example");
+  assert.equal(byRule(issue({ rule: "label", html: '<input type="color" id="mtext_1">', context: "" }), { lang: "en" }).confidence, "low");
+});
+
+test("icon drawings and dates survive the clean-up; phone numbers and typed text do not", () => {
+  const icon = '<svg viewBox="0 0 10 200 200"><path d="M1.5 18.25L9.75 10.5L1.5 2.25" transform="rotate(90 1200 3400)"></path></svg>';
+  assert.equal(scrubMarkup(icon), icon);
+  assert.equal(scrubText("Open on 2026-12-26"), "Open on 2026-12-26");
+  for (const html of ['<a title="+91 98480 12345">x</a>', '<path d="98480 12345 67">', '<b points="call 98480 12345">', '<b transform="98480 12345">', '<textarea>a d="M98480 12345 67" secret 98480 12345</textarea>', '<textarea> points="1 2" my secret</textarea>'])
+    assert.ok(!/98480|secret/.test(scrubMarkup(html)), html);
 });

@@ -4,7 +4,7 @@ import { readInput } from "../_lib/input.js";
 import { scanHtml } from "../_lib/scan.js";
 import { hasBypass, takeSlot, visitorIp } from "../_lib/quota.js";
 import { askModels } from "../_lib/models.js";
-import { byRule } from "../_lib/rules.js";
+import { byRule, settled } from "../_lib/rules.js";
 import { checkPatch, isPicture, sentence } from "../_lib/patches.js";
 
 const MODEL_ISSUES = 12;
@@ -24,7 +24,7 @@ export const onRequest = endpoint("POST", async ({ request, env }) => {
   });
   let asked = null;
   if (slot === "ok") {
-    const sent = issues.filter((issue) => !(pasted && isPicture(issue.rule))).slice(0, MODEL_ISSUES);
+    const sent = issues.filter((issue) => !(pasted && isPicture(issue.rule)) && !settled(issue, page)).slice(0, MODEL_ISSUES);
     asked = await askModels(env, request.cf?.country, page, sent, (answers) => usable(answers, issues, pasted), tester);
   }
 
@@ -33,6 +33,7 @@ export const onRequest = endpoint("POST", async ({ request, env }) => {
   for (const issue of issues) {
     const answer = asked?.answers.get(issue.id) ?? byRule(issue, page);
     if (!answer.patch) { needsHuman.push({ id: issue.id, why: answer.person }); continue; }
+    if (guessed(answer)) { needsHuman.push({ id: issue.id, why: `The page does not prove a name. A draft that was not used: "${answer.patch.value}".` }); continue; }
     fixes.push({
       id: issue.id,
       ...(issue.srcIndex === undefined ? {} : { srcIndex: issue.srcIndex }),
@@ -47,6 +48,9 @@ export const onRequest = endpoint("POST", async ({ request, env }) => {
     fixes, needsHuman,
   });
 });
+
+// A name nobody is sure of would clear the check and may mislead the listener, so a person chooses it.
+const guessed = ({ patch, confidence }) => confidence !== "high" && (patch.op === "setText" || ["aria-label", "title"].includes(patch.name));
 
 // Keeps the model answers that pass the gate. What is dropped here is answered by a fixed rule.
 function usable(answers, issues, pasted) {

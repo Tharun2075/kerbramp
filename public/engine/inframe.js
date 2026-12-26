@@ -201,14 +201,16 @@
     var h = bare(el).outerHTML, end = '</' + el.localName + '>';
     return h.slice(-end.length) === end ? h.slice(0, -end.length) : h;
   }
-  function mask(s) {
-    return String(s).replace(/[^\s@"'<>:]+@[^\s@"'<>]+\.[a-z]{2,}/gi, '[email]').replace(/\+?\d[\d\s().-]{7,}\d/g, '[phone]').replace(/data:[^"')\s]{20,}/g, 'data:[bytes]');
+  function mask(s, n) {
+    /* The numbers that draw a shape are no phone number, and neither is a date. */
+    if ({ d: /^\s*m[\d\s.,+\-mlhvcsqtaze]*$/i, points: /^[\d\s.,+\-e]*$/i, viewbox: /^[\d\s.,+\-e]*$/i, transform: /^\s*((matrix|translate|scale|rotate|skew[xy])\([\d\s.,+\-e]*\)[\s,]*)+$/i }[String(n).toLowerCase()]?.test(s)) return String(s);
+    return String(s).replace(/[^\s@"'<>:]+@[^\s@"'<>]+\.[a-z]{2,}/gi, '[email]').replace(/\+?\d[\d\s().-]{7,}\d/g, function (m) { return /^\d{4}([-.])\d{1,2}\1\d{1,2}$|^\d{1,2}([-.])\d{1,2}\2\d{4}$/.test(m) ? m : '[phone]'; }).replace(/data:[^"')\s]{20,}/g, 'data:[bytes]');
   }
   function safeTag(el) {
     var c = bare(el);
     attrNames(c).forEach(function (n) {
       if (n === 'value') return delA(c, n);
-      var v = mask(getA(c, n));
+      var v = mask(getA(c, n), n);
       setA(c, n, v.length > 160 ? v.slice(0, 160) : v);
     });
     return startTag(c);
@@ -243,6 +245,17 @@
     var h = Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6')), i = h.indexOf(el);
     return i > 0 ? +h[i - 1].localName[1] : 0;
   }
+  /* Many pages show an empty stand-in until a script puts the real picture in. The real address waits beside it. */
+  function late(el) {
+    if (el.naturalWidth > 2 && el.naturalHeight > 2 && !/^data:/.test(el.currentSrc || el.src || '')) return '';
+    var names = ['data-src', 'data-original', 'data-lazy-src', 'data-lazy', 'data-src-template'];
+    for (var i = 0; i < names.length; i++) {
+      var v = squash(getA(el, names[i]) || '');
+      if (!v || /[{}\s]/.test(v)) continue;
+      try { var u = new URL(v, document.baseURI); if (/^https?:$/.test(u.protocol)) return u.href.slice(0, 2000); } catch (e) { /* not an address */ }
+    }
+    return '';
+  }
   function describe(a) {
     return a.items.map(function (it) {
       var el = els[it.idx];
@@ -268,7 +281,7 @@
       /* Links to one address with nothing in them get one name, as an unclosed link that the browser copied does. */
       if (it.rule === 'link-name' && el.matches('[href]') && !el.querySelector('img,svg') && !squash(el.textContent)) same = el.cloneNode(false).outerHTML;
       return { idx: it.idx, part: it.rule === 'listitem' ? between(el) : '', quiet: it.rule === 'image-alt' ? mask(beside(el)).slice(0, 80) : '', picture: pic && order.has(pic) ? order.get(pic) : -1, tag: tag, same: same && it.rule + ' ' + (it.last || '') + ' ' + same, html: cut(tag + mask(inner) + (el.localName === 'html' ? '' : '</' + el.localName + '>'), 2000),
-        context: mask(c.join('; ')).slice(0, 490), pair: pair, img: el.localName === 'img' ? String(el.currentSrc || el.src || '').slice(0, 200000) : '' };
+        context: mask(c.join('; ')).slice(0, 490), pair: pair, img: el.localName === 'img' ? late(el) || String(el.currentSrc || el.src || '').slice(0, 200000) : '' };
     });
   }
 

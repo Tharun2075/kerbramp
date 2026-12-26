@@ -23,6 +23,7 @@ const RULES = {
   'aria-toggle-field-name': ['The switch has no name.', 'What does this switch turn on or off?'],
   'summary-name': ['The fold-out has no name.', 'What does this fold-out hold?'],
   'link-name': ['The link has no text.', 'Where does this link go?'],
+  'label-content-name-mismatch': ['The name read out leaves out words that are shown.', 'Which name fits both the words shown and what it does?'],
   label: ['The box has no label, so its purpose is not read out.', 'What should be entered here?'],
   'select-name': ['The list has no label, so its purpose is not read out.', 'What is chosen here?'],
   'color-contrast': ['Text is too pale to read.', 'Is this text easy to read against what is behind it?'],

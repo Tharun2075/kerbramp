@@ -338,10 +338,14 @@ class Engine extends EventTarget {
       await Promise.race([new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = src; }), new Promise((_, no) => setTimeout(no, 4000))]);
       const w = img.naturalWidth || 300, h = img.naturalHeight || 150, k = Math.min(1, 512 / Math.max(w, h));
       const c = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k)) }), g = c.getContext('2d');
-      g.fillStyle = 'white'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-      // One flat colour is a placeholder waiting for the real picture: nothing to describe, so a person looks.
-      const px = g.getImageData(0, 0, c.width, c.height).data;
-      if (!px.some((v, i) => i % 4 < 3 && Math.abs(v - px[i % 4]) > 8)) return null;
+      // White drawings vanish on white, so a flat result is drawn once more on grey. Still one flat colour?
+      // Then it is a placeholder waiting for the real picture: nothing to describe, so a person looks.
+      const flat = ['white', '#666'].every((back) => {
+        g.fillStyle = back; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+        const px = g.getImageData(0, 0, c.width, c.height).data;
+        return !px.some((v, i) => i % 4 < 3 && Math.abs(v - px[i % 4]) > 8);
+      });
+      if (flat) return null;
       for (const q of [0.8, 0.6, 0.4, 0.2]) {
         const b64 = c.toDataURL('image/jpeg', q).split(',')[1] || '';
         if (b64 && b64.length * 0.75 <= 60 * 1024) return { mime: 'image/jpeg', b64 };

@@ -14,7 +14,7 @@ const BY_RULE = {
   "aria-command-name": [...NAMES, "setText"], "aria-input-field-name": NAMES, "aria-toggle-field-name": NAMES,
   label: NAMES, "select-name": NAMES,
   "html-has-lang": ["lang"], "html-lang-valid": ["lang"], "valid-lang": ["lang"],
-  "color-contrast": COLOURS, "heading-order": ["setTag"], "empty-heading": ["setText"],
+  "label-content-name-mismatch": ["aria-label"], "color-contrast": COLOURS, "heading-order": ["setTag"], "empty-heading": ["setText"],
 };
 const PICTURES = new Set(["image-alt", "input-image-alt", "area-alt", "role-img-alt", "svg-img-alt"]);
 export const isPicture = (rule) => PICTURES.has(rule);

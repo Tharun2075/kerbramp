@@ -96,7 +96,7 @@ test("S2 wrong kinds and sizes", async () => {
   const ip = app.ip();
   const as = (type, size = 10) => { app.world.site = () => html("x".repeat(size), type); };
   as("application/pdf"); await refused(await app.get("page", "https://public.test/a.pdf", { ip }), 415, "not_html");
-  for (const type of ["image/svg+xml", "text/html", "application/octet-stream"]) {
+  for (const type of ["text/html", "application/octet-stream", "text/xml"]) {
     as(type);
     const response = await app.get("image", "https://public.test/a", { ip });
     assert.equal(response.status, 415, type);
@@ -107,6 +107,13 @@ test("S2 wrong kinds and sizes", async () => {
   const picture = await app.get("image", "https://public.test/a.png", { ip });
   assert.equal(picture.headers.get("content-type"), "image/png");
   assert.equal(await picture.text(), "xxxxxxxxxx");
+  /* a drawing comes back as a drawing, and opened by hand it is a download that can run nothing */
+  as("image/svg+xml; charset=utf-8");
+  const drawing = await app.get("image", "https://public.test/a.svg", { ip });
+  assert.equal(drawing.headers.get("content-type"), "image/svg+xml");
+  assert.equal(drawing.headers.get("content-disposition"), "attachment");
+  assert.equal(drawing.headers.get("content-security-policy"), "default-src 'none'; sandbox");
+  assert.equal(drawing.headers.get("x-content-type-options"), "nosniff");
   app.world.site = () => new Response("gone", { status: 404, headers: { "content-type": "text/html" } });
   const gone = await app.get("page", "https://public.test/", { ip });
   await refused(gone, 502, "upstream_error");

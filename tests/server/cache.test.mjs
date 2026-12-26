@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { start, Response, issue, call, geminiSays, KEY } from "./harness.mjs";
 
 const label = (value) => geminiSays({
-  fixes: [{ item: 1, op: "setAttr", name: "aria-label", value, why: "The button has no name.", confidence: "low" }], needsHuman: [],
+  fixes: [{ item: 1, op: "setAttr", name: "aria-label", value, why: "The button has no name.", confidence: "high" }], needsHuman: [],
 });
 
 test("S14 a repeated question is answered from the store, a new one is not", async () => {

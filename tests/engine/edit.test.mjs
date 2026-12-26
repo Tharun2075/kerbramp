@@ -47,6 +47,23 @@ test('E12b a flat placeholder is never sent as a picture', async () => {
   } finally { await g.close(); }
 });
 
+test('E12c drawings and pictures that wait for a script are seen too', async () => {
+  const svg = (fill) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="${fill}"/></svg>`;
+  const g = await rig({ pages: { 'https://n.test/': doc('<img src="/red.svg"><p>One</p><img src="/white.svg"><p>Two</p><img src="/blank.gif" data-src="/late.svg"><p>Three</p><img src="/blank.gif" data-src="/{size}.svg">') } });
+  const send = (r) => { const u = decodeURIComponent(r.request().url()); return /blank/.test(u)
+    ? r.fulfill({ contentType: 'image/gif', body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64') })
+    : r.fulfill({ contentType: 'image/svg+xml', body: svg(/white/.test(u) ? '#fff' : '#a11') }); };
+  try {
+    await g.context.route('https://n.test/**', send);
+    const asked = [];
+    await g.page.route('**/api/image?*', (r) => { asked.push(new URL(r.request().url()).searchParams.get('u')); return send(r); });
+    await g.run({ url: 'https://n.test/' });
+    const got = g.on.bodies.flatMap((b) => b.issues).filter((i) => i.rule === 'image-alt').sort((a, b) => a.srcIndex - b.srcIndex);
+    assert.deepEqual(got.map((i) => i.image?.mime ?? null), ['image/jpeg', 'image/jpeg', 'image/jpeg', null]);
+    assert.ok(asked.includes('https://n.test/late.svg'));
+  } finally { await g.close(); }
+});
+
 test('E13 the person edits, approves and exports', async (t) => {
   const g = await rig();
   const edit = (id, v) => g.page.evaluate(([id, v]) => e.editFix(id, v).then((f) => f, (x) => ({ code: x.code })), [id, v]);

@@ -52,14 +52,16 @@ function said(value) {
 }
 
 const attr = (name, value) => ({ op: "setAttr", name, value });
+// "high" when the page itself proves the words, "low" when they are a guess from a clue.
 const fix = (patch, why, confidence = "low") => ({ patch, why, confidence });
 const person = (why) => ({ person: why });
 
 function button(issue, element) {
   const { attrs } = element;
-  const known = said(attrs.title) || lookUp(BUTTON_WORDS, [attrs.name, attrs.id, attrs.class, issue.html.slice(0, 600).replace(/^<[^>]*>/, "")]);
+  if (said(attrs.title)) return fix(attr("aria-label", said(attrs.title)), "This button has no name. A fixed rule reused its title.", "high");
+  const known = lookUp(BUTTON_WORDS, [attrs.name, attrs.id, attrs.class, issue.html.slice(0, 600).replace(/^<[^>]*>/, "")]);
   return known
-    ? fix(attr("aria-label", known), "This button has no name. A fixed rule took one from the page's own code; check that it fits.")
+    ? fix(attr("aria-label", known), "This button has no name. A fixed rule took one from the page's own code; check that it fits.", "high")
     : person("This button has no name and the code gives no hint. Someone must say what it does.");
 }
 
@@ -73,31 +75,31 @@ function field(issue, element) {
   const known = said(beside) || said(attrs.placeholder) || lookUp(FIELD_WORDS, [attrs.name, attrs.id, attrs.autocomplete]) ||
     (Object.hasOwn(FIELD_TYPES, attrs.type?.toLowerCase() ?? "") ? FIELD_TYPES[attrs.type.toLowerCase()] : "");
   return known
-    ? fix(attr("aria-label", known), "This field has no label. A fixed rule took one from the page's own code; check that it fits.")
+    ? fix(attr("aria-label", known), "This field has no label. A fixed rule took one from the page's own code; check that it fits.", known === FIELD_TYPES.color ? "low" : "high")
     : person("This field has no label and the code gives no hint. Someone must say what belongs here.");
 }
 
 function link(issue, element) {
   const { attrs } = element;
   const why = "This link has no name. A fixed rule took one from where it leads; check that it fits.";
-  if (said(attrs.title)) return fix(attr("aria-label", said(attrs.title)), "This link has no name. A fixed rule reused its title.");
+  if (said(attrs.title)) return fix(attr("aria-label", said(attrs.title)), "This link has no name. A fixed rule reused its title.", "high");
   const href = tidy(attrs.href ?? "");
-  if (/^mailto:/i.test(href)) return fix(attr("aria-label", "Send an email"), why);
-  if (/^tel:/i.test(href)) return fix(attr("aria-label", "Call us"), why);
+  if (/^mailto:/i.test(href)) return fix(attr("aria-label", "Send an email"), why, "high");
+  if (/^tel:/i.test(href)) return fix(attr("aria-label", "Call us"), why, "high");
   let url;
   try { url = new URL(href, "https://page.invalid/"); } catch { url = null; }
   if (url && /^https?:$/.test(url.protocol) && href && !href.startsWith("#")) {
     const host = url.hostname.replace(/^www\./, "");
     const site = host.split(".").slice(-2)[0];
-    if (host !== "page.invalid" && Object.hasOwn(SITES, site)) return fix(attr("aria-label", SITES[site]), why);
-    if (url.pathname === "/" && host === "page.invalid") return fix(attr("aria-label", "Home"), why);
+    if (host !== "page.invalid" && Object.hasOwn(SITES, site)) return fix(attr("aria-label", SITES[site]), why, "high");
+    if (url.pathname === "/" && host === "page.invalid") return fix(attr("aria-label", "Home"), why, "high");
     let last = url.pathname.split("/").filter(Boolean).pop() ?? "";
     try { last = decodeURIComponent(last); } catch { /* keep it as written */ }
-    const words = pieces(last.replace(/\.(html?|php|aspx?)$/i, "")).join(" ");
+    const words = pieces(last.replace(/\[(phone|email)\]/g, "").replace(/\.(html?|php|aspx?)$/i, "").replace(/^(index|default)$/i, "")).join(" ");
     if (words.length > 2 && words.length <= 60 && !/\d{3}/.test(words) && said(words)) {
       return fix(attr("aria-label", words[0].toUpperCase() + words.slice(1)), why);
     }
-    if (host !== "page.invalid" && said(host)) return fix(attr("aria-label", `Visit ${host}`), why);
+    if (host !== "page.invalid" && said(host)) return fix(attr("aria-label", `Visit ${host}`), why, "high");
   }
   return person("This link has no name and its address does not say where it leads.");
 }
@@ -127,12 +129,29 @@ function language(page) {
     : person("The page does not say its language, and no language could be read from it.");
 }
 
+// The name read out must hold the words shown, or someone who says what they see cannot press it.
+function spoken(issue, element) {
+  // Text the author hid from screen readers is not part of what must be spoken.
+  const shown = visibleText(element.inner.replace(/<(\w+)\b[^>]*\baria-hidden=["']?true[^>]*>[^<]*<\/\1\s*>/gi, " "));
+  const now = tidy(element.attrs["aria-label"] ?? "");
+  if (shown && now.toLowerCase().includes(shown.toLowerCase())) return person("The name read out already holds the words shown. Someone should check whether this needs a change.");
+  if (!shown || !now || element.attrs["aria-labelledby"]) return person("The name read out does not hold the words shown. Someone must choose it.");
+  const known = new Set(pieces(shown));
+  return fix(attr("aria-label", pieces(now).every((word) => known.has(word)) ? shown : `${shown}, ${now}`),
+    "The name read out left out words that are shown. A fixed rule put the shown words first and kept the old name.", "high");
+}
+
 const BY_RULE = {
+  "label-content-name-mismatch": spoken,
   "button-name": button, "input-button-name": button, "aria-command-name": button,
   label: field, "select-name": field, "aria-input-field-name": field, "aria-toggle-field-name": field,
   "link-name": link, "color-contrast": colour, "heading-order": headingOrder,
 };
 const LANGUAGE = new Set(["html-has-lang", "html-lang-valid"]);
+
+// Arithmetic and copying need no model: these are answered here first, and only what is left over is asked.
+const SETTLED = new Set(["label-content-name-mismatch", "color-contrast", "heading-order"]);
+export const settled = (issue, page) => SETTLED.has(issue.rule) && Boolean(byRule(issue, page).patch);
 
 // One answer per issue: {patch, why, confidence} or {person}.
 export function byRule(issue, page) {
