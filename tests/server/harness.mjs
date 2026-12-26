@@ -22,7 +22,7 @@ export const geminiSays = (data) => Response.json({
 });
 export const aiSays = (data) => Response.json({ response: typeof data === "string" ? data : JSON.stringify(data) });
 
-export async function start({ counter = true, cache = false, saved = {}, prices = ["10000", "30000"], calls = "on", model = SECOND } = {}) {
+export async function start({ counter = true, cache = false, saved = {}, prices = ["10000", "30000"], calls = "on", model = SECOND, refusedFree } = {}) {
   const world = {
     calls: [],
     site: () => new Response("nothing here", { status: 404 }),
@@ -35,7 +35,8 @@ export async function start({ counter = true, cache = false, saved = {}, prices 
       {
         // Most tests ask the same question with a different world behind it, so they run without a store.
         ...common, name: "functions", cacheAPI: cache, script: await bundle("entry.js", saved),
-        bindings: { GEMINI_MODEL: MODEL, CF_MODEL: model, CF_UNITS_IN: prices[0], CF_UNITS_OUT: prices[1], GEMINI_KEY: "test-key", BYPASS_KEY: KEY },
+        bindings: { GEMINI_MODEL: MODEL, CF_MODEL: model, CF_UNITS_IN: prices[0], CF_UNITS_OUT: prices[1], GEMINI_KEY: "test-key", BYPASS_KEY: KEY,
+          ...(refusedFree === undefined ? {} : { REFUSED_UNITS_FREE: refusedFree }) },
         ...(counter ? { durableObjects: { COUNTER: { className: "Counter", scriptName: "counter" } } } : {}),
         async outboundService(request) {
           const url = new URL(request.url);

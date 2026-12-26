@@ -131,8 +131,9 @@ async function askWorkersAi(env, page, issues, tester, ip) {
   }));
   let answer;
   try { answer = await call; } catch (error) {
-    // A refused call did no work. Too late, or any other fault: it may have, so the full booking stays.
-    if (REFUSED.test(String(error?.message))) await booking.settle(1);
+    // The full booking stays: too late or any other fault, it may have done work. A refused call counts as one unit
+    // only where the settings say that the host charges nothing for it.
+    if (env.REFUSED_UNITS_FREE === "yes" && REFUSED.test(String(error?.message))) await booking.settle(1);
     throw error;
   }
   const { prompt_tokens: read, completion_tokens: written } = answer?.usage ?? {};

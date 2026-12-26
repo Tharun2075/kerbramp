@@ -1,5 +1,5 @@
 // The real counter with a clock the test can move and faults it can switch on.
-import { Counter as Real } from "../../counter/index.js";
+import { Counter as Real, LIMITS } from "../../counter/index.js";
 
 export class Counter extends Real {
   shift = 0;
@@ -34,6 +34,18 @@ export class Counter extends Real {
     const { day, units, used } = told;
     if (![units, used].every((n) => Number.isInteger(n) && n > 0)) throw new Error("bad units");
     this.sql.exec("UPDATE totals SET n = n - ? + ? WHERE day = ? AND kind = 'units'", units, used, day);
+  }
+  // The day's units are gone; with all, so is every other place: pages, pictures and runs, for this visitor and for the day.
+  async fill(ip, all) {
+    this.sql.exec("DELETE FROM hits"); this.sql.exec("DELETE FROM runs"); this.sql.exec("DELETE FROM totals");
+    this.units(LIMITS.unitsPerDay);
+    if (!all) return;
+    for (const kind of ["page", "image"]) {
+      for (let i = 0; i < LIMITS.fetchesPerVisitorHour[kind]; i++) await super.take({ kind, ip });
+      this.total(kind, LIMITS.fetchesPerDay[kind]);
+    }
+    for (let i = 0; i < LIMITS.runsPerVisitorHour; i++) await super.take({ kind: "run", ip, run: `full-${i}`, books: true });
+    this.seed(LIMITS.runsPerDay, this.now());
   }
   units(n) { this.sql.exec("INSERT INTO totals (day, kind, n) VALUES (?, 'units', ?) ON CONFLICT (day, kind) DO UPDATE SET n = excluded.n", new Date(this.now()).toISOString().slice(0, 10), n); }
 }

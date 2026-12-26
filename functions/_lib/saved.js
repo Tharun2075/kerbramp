@@ -11,3 +11,6 @@ export function savedFor(sample, issues) {
   for (const issue of issues) if (Object.hasOwn(known, keyOf(issue))) answers.set(issue.id, known[keyOf(issue)]);
   return { at, model, answers };
 }
+
+// Sample to the time its answers were saved. A sample with no answer in it is left out.
+export const savedDays = () => Object.fromEntries(Object.entries(SAVED).filter(([, { answers }]) => Object.keys(answers).length).map(([sample, { at }]) => [sample, at]));

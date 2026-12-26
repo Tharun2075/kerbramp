@@ -2,14 +2,16 @@
 import { chromium } from "playwright-core";
 import { serve } from "./serve.mjs";
 export const wide = { width: 1440, height: 900 }, phone = { width: 390, height: 844 };
-export async function kit(results) {
-  const site = await serve(0, { results }), browser = await chromium.launch({ channel: "chrome", headless: true });
+export async function kit(results, more = {}) {
+  const site = await serve(0, { results, ...more }), browser = await chromium.launch({ channel: "chrome", headless: true });
   return {
+    url: site.url,
     async open({ fake = {}, view = wide, dark = false, still = false, init } = {}) {
       const ctx = await browser.newContext({ viewport: view, colorScheme: dark ? "dark" : "light", reducedMotion: still ? "reduce" : "no-preference", acceptDownloads: true });
       const page = await ctx.newPage(); page.problems = [];
       page.on("pageerror", e => page.problems.push(String(e))); page.on("console", m => m.type() === "error" && !m.text().startsWith("Blocked script execution in 'about:srcdoc'") && page.problems.push(m.text()));
       await page.addInitScript(f => {
+        if (window !== window.top) return; // the shipped engine opens frames, which have nothing to say
         window.fake = f; window.said = [];
         addEventListener("DOMContentLoaded", () => new MutationObserver(() => window.said.push(document.querySelector("#say").textContent)).observe(document.querySelector("#say"), { childList: true, characterData: true, subtree: true }));
       }, { speed: 0.03, ...fake });

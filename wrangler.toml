@@ -8,6 +8,9 @@ CF_MODEL = "@cf/google/gemma-4-26b-a4b-it"
 # Free units per million tokens read and written, from the host's price list. Change them with the model.
 CF_UNITS_IN = "9091"
 CF_UNITS_OUT = "27273"
+# Does the host charge nothing for a call it refuses? Not proven, so "no": the whole booking stays.
+# Only exactly "yes" counts such a call as one unit.
+REFUSED_UNITS_FREE = "no"
 
 # Secrets, set outside this file: GEMINI_KEY, BYPASS_KEY
 

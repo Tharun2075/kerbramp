@@ -1,6 +1,7 @@
 // S17: the site stops by itself before the host's free units of the day are gone. No booking, no call.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { start, issue, call, aiSays, Response, KEY } from "./harness.mjs";
 
@@ -29,12 +30,31 @@ test("S17 each call is booked at its ceiling and settled at its real cost", asyn
   } finally { await app.stop(); }
 });
 
-test("S17 a call the host refused counts as one unit", async () => {
-  const app = await start(), ask = asker(app);
+const REFUSALS = ["3040: Capacity temporarily exceeded, please try again.", "3036: You have used up your daily free allocation of 10,000 neurons.",
+  "AiError: 4006: you have used up your daily free allocation of 10,000 neurons"];
+
+test("S17 a refused call keeps its whole booking unless the setting is exactly yes", async () => {
+  assert.match(await readFile(new URL("../../wrangler.toml", import.meta.url), "utf8"), /^REFUSED_UNITS_FREE = "(yes|no)"$/m);
+  const keeps = async (refusedFree) => {
+    const app = await start({ refusedFree }), ask = asker(app);
+    try {
+      let before = 0;
+      for (const text of REFUSALS) {
+        app.world.ai = () => new Response(text, { status: 429 });
+        assert.equal((await ask()).mode, "rules");
+        const now = await booked(app);
+        assert.ok(now > before + 90, `${JSON.stringify(refusedFree)} ${text}: ${before} to ${now}`); before = now;
+      }
+    } finally { await app.stop(); }
+  };
+  for (const some of [["no", undefined, "", "YES"], ["Yes", " yes", "yes ", "true"], ["1", "on", true, 1]]) await Promise.all(some.map(keeps));
+});
+
+test("S17 with the setting at yes, a call the host refused counts as one unit", async () => {
+  const app = await start({ refusedFree: "yes" }), ask = asker(app);
   try {
     let expected = 0;
-    for (const text of ["3040: Capacity temporarily exceeded, please try again.", "3036: You have used up your daily free allocation of 10,000 neurons.",
-      "AiError: 4006: you have used up your daily free allocation of 10,000 neurons"]) {
+    for (const text of REFUSALS) {
       app.world.ai = () => new Response(text, { status: 429 });
       assert.equal((await ask()).mode, "rules"); assert.equal(await booked(app), ++expected, text);
     }

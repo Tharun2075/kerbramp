@@ -63,3 +63,21 @@ test("S16 a sample with saved answers asks no model and takes no place", async (
       assert.equal((await app.fix(call([issue()], { sample }), { ip: app.ip() })).status, 400, String(sample));
   } finally { await app.stop(); }
 });
+
+test("S16 the page can ask which samples have saved answers, at any limit and without being counted", async () => {
+  const at = "2026-12-27T01:00:00Z", answers = { "4:button-name:0123456789abcdef": { person: "Ask the owner." } };
+  const list = async (options, mode) => {
+    const app = await start(options);
+    try {
+      const counter = options.counter === false ? null : await app.counter();
+      await counter?.set({ mode });
+      const response = await app.get("saved", ""); assert.equal(response.status, 200);
+      if (counter) for (const table of ["runs", "hits", "totals", "bookings"]) assert.equal((await counter.rows(table)).length, 0, table);
+      assert.equal(app.world.calls.length, 0);
+      return await response.json();
+    } finally { await app.stop(); }
+  };
+  assert.deepEqual(await list({ saved: { 1: { at, model: SECOND, answers }, 2: { at, model: SECOND, answers: {} } } }, "throw"), { 1: at });
+  assert.deepEqual(await list({ saved: { 1: { at, model: SECOND, answers } }, counter: false }), { 1: at });
+  assert.deepEqual(await list({ saved: {} }), {});
+});

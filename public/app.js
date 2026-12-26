@@ -266,7 +266,7 @@ async function start(input) {
   engine?.cancel?.(); clearInterval(clock);
   lastInput = input; S = fresh(); slideTouched = followStopped = false;
   const run = S;
-  for (const id of ["#before", "#afterframe", "#marksb", "#marksa", "#trace", "#notes", "#after", "#lists", "#exported"]) $(id).replaceChildren();
+  for (const id of ["#before", "#afterframe", "#marksb", "#marksa", "#trace", "#notes", "#offer", "#after", "#lists", "#exported"]) $(id).replaceChildren();
   setState("running");
   $("#review").hidden = true; $("#run").hidden = $("#stop").hidden = $("#busy").hidden = false;
   $("#runtitle").textContent = "What the agent is doing";
@@ -299,10 +299,19 @@ function onStep(d) {
   trace("step", "step", "", STEP[d.name] || d.name, d.detail, d.ms == null ? "" : `${(d.ms / 1000).toFixed(1)} s`);
   doing = NEXT[d.name] || "Working"; tickClock();
 }
+const noAI = meta => ["limit", "units", "off"].some(n => meta.notes?.includes(n));
+// Without the AI: a saved run of sample 1, which no limit counts. No saved answers, or no reply: no button.
+// The address box is emptied, so nobody takes the sample for the page they gave.
+async function offer(run) {
+  const at = await fetch("/api/saved").then(r => r.ok ? r.json() : null).then(days => days?.[1]).catch(() => null);
+  if (!at || run !== S) return;
+  $("#offer").replaceChildren(h("button", { type: "button", "aria-describedby": "offertext", onclick: () => { $("#u").value = ""; start({ sample: 1 }); } }, "Open a saved AI run"),
+    h("p", { class: "note", id: "offertext" }, `Our clinic sample, with repairs the AI wrote on ${day(at)}.`));
+}
 function onMeta(d) {
   S.meta = d;
   if (d.title) $("#caption").textContent = `${d.title}. A copy in your browser, the live site is not touched.`;
-  const notes = d.notes || [], r = results?.lastRealRun, spent = notes.includes("units"), told = ["limit", "units", "off"].some(n => notes.includes(n));
+  const notes = d.notes || [], r = results?.lastRealRun, spent = notes.includes("units"), told = noAI(d);
   const lines = [...notes, ...(d.mode === "rules" && !told ? ["rules"] : [])].map(n => n === "saved"
     ? `The AI wrote these repairs on ${day(d.saved)} and we saved them, so a sample uses no AI units. The page is counted and every repair is tested now, in your browser.` : NOTE[n]);
   if (spent && r) lines.push(`Last run with the AI: ${r.title || r.url}, ${moment(r.at)}. Automatic checks failing went from ${r.before} to ${r.after}.`);
@@ -351,6 +360,7 @@ function onDone(d) {
     S.fixes.size || S.people.length ? h("button", { class: "main", type: "button", onclick: () => { $("#review").scrollIntoView(); $("#reviewtitle").focus({ preventScroll: true }); } }, kept ? `Review ${many(kept, "repair")}` : "See what is left") : "",
     h("button", { type: "button", onclick: over }, "Try another page"));
   glideTo(10); review();
+  if (noAI(S.meta)) offer(S);
   say(`Finished. ${line}.${kept ? ` ${many(kept, "repair")} to review.` : ""}`);
 }
 function over() { idle(); scrollTo({ top: 0, behavior: "instant" }); $("#u").focus(); }

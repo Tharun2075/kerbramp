@@ -20,3 +20,12 @@ for (const [name, view] of [["1440", wide], ["390", phone], ["320", { width: 320
     await Promise.all([p.waitForEvent("download"), p.click("#patch")]); await p.waitForSelector("#exported pre"); await clean(p, "exported"); assert.ok(await wideBy(p) <= 0, "exported overflow");
     const e = await k.open({ ...o, fake: { error: "too_big" } }); await e.click("[data-sample='1']"); await ended(e); await clean(e, "error"); assert.ok(await wideBy(e) <= 0, "error overflow");
   });
+test("U2 no violations where a saved AI run is offered", async () => {
+  const site = await kit(undefined, { saved: { 1: "2026-12-27T01:00:00Z" } });
+  try {
+    for (const view of [{ width: 1280, height: 900 }, phone, { width: 320, height: 640 }]) for (const dark of [false, true]) {
+      const p = await site.open({ view, dark, fake: { notes: ["units"], mode: "rules" } }); await run(p, 2); await p.locator("#offer button").waitFor({ timeout: 5000 });
+      await clean(p, "offer"); assert.ok(await wideBy(p) <= 0, "offer overflow");
+    }
+  } finally { await site.close(); }
+});

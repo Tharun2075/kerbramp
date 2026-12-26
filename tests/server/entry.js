@@ -2,8 +2,9 @@
 import { onRequest as page } from "../../functions/api/page.js";
 import { onRequest as image } from "../../functions/api/image.js";
 import { onRequest as fix } from "../../functions/api/fix.js";
+import { onRequest as saved } from "../../functions/api/saved.js";
 
-const routes = { "/api/page": page, "/api/image": image, "/api/fix": fix };
+const routes = { "/api/page": page, "/api/image": image, "/api/fix": fix, "/api/saved": saved };
 
 export default {
   async fetch(request, env, ctx) {

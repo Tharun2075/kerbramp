@@ -1,7 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { kit, run, ended } from "./kit.mjs";
+import { kit, run, ended, tabTo, wide, phone } from "./kit.mjs";
 let k; before(async () => { k = await kit(); }); after(() => k.close());
 const codes = ["bad_url", "blocked_host", "blocked_caller", "not_html", "too_big", "rate_limited", "upstream_error", "upstream_timeout", "bad_input", "frame_failed", "frame_navigated", "js_only", "scan_timeout"];
 
@@ -46,6 +46,27 @@ test("U3 a switched-off AI is said once, plainly", async () => {
 test("U3 a sample with saved words says when the AI wrote them", async () => {
   const p = await k.open({ fake: { notes: ["saved"], saved: "2026-12-27T01:00:00Z" } }); await run(p, 1);
   const n = await p.locator("#notes .notice").allInnerTexts(); assert.equal(n.length, 1); assert.match(n[0], /wrote these repairs on 27 December 2026 and we saved them.*tested now/);
+});
+test("U3 without the AI, a saved AI run is offered, but only when there is one", async () => {
+  const at = "2026-12-27T01:00:00Z", has = await kit(undefined, { saved: { 1: at } }), other = await kit(undefined, { saved: { 2: at } }), broken = await kit(undefined, { saved: "broken" });
+  const asked = p => { p.asked = 0; p.on("request", r => { if (r.url().endsWith("/api/saved")) p.asked++; }); return p; };
+  try {
+    for (const note of ["units", "limit", "off"]) for (const view of [wide, phone]) {
+      const p = asked(await has.open({ view, fake: { notes: [note], mode: "rules" } })); await run(p, 2);
+      const b = p.getByRole("button", { name: "Open a saved AI run", exact: true }); await b.waitFor({ timeout: 5000 });
+      assert.match(await p.innerText("#offer"), /clinic sample.*AI wrote on 27 December 2026/); assert.ok((await b.boundingBox()).height >= 44); assert.equal(p.asked, 1);
+      assert.equal(await p.locator("#notes .notice").count(), 1); assert.ok(await p.isVisible("#review")); assert.deepEqual(p.problems, []);
+      await p.focus("#runtitle"); await tabTo(p, "#offer button"); await p.evaluate(() => { window.fake = { ...window.fake, notes: ["saved"], mode: "ai", saved: "2026-12-27T01:00:00Z" }; });
+      await p.keyboard.press("Enter"); await p.waitForFunction(() => window.fakeInput.sample === 1); await ended(p);
+      assert.match(await p.innerText("#notes"), /wrote these repairs on 27 December 2026 and we saved them/); assert.equal(await p.locator("#offer button").count(), 0); assert.equal(p.asked, 1);
+    }
+    // Nothing saved for sample 1, or no answer to the question: no button. With the AI at work nobody asks.
+    for (const site of [k, other, broken]) {
+      const p = asked(await site.open({ fake: { notes: ["units"], mode: "rules" } })), answered = p.waitForResponse(r => r.url().endsWith("/api/saved")); await run(p, 2); await answered; await p.waitForTimeout(200);
+      assert.equal(p.asked, 1); assert.equal(await p.locator("#offer button").count(), 0); assert.equal(await p.innerText("#offer"), "");
+    }
+    const p = asked(await has.open()); await run(p, 2); await p.waitForTimeout(200); assert.equal(p.asked, 0); assert.equal(await p.locator("#offer button").count(), 0);
+  } finally { await Promise.all([has, other, broken].map(x => x.close())); }
 });
 test("U3 a slow run still shows progress at 30 s", async () => {
   const p = await k.open({ fake: { hang: 32000, speed: 1 } }); await p.click("[data-sample='1']"); await p.waitForTimeout(5000);
