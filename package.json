@@ -1,0 +1,21 @@
+{
+  "name": "kerbramp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "An AI agent that finds and repairs accessibility barriers on a public web page, checks every repair, and lets a person approve each change.",
+  "scripts": {
+    "vendor": "sh scripts/vendor.sh",
+    "test:server": "node --test tests/server/",
+    "test:engine": "node --test tests/engine/",
+    "test:ui": "node --test tests/ui/"
+  },
+  "devDependencies": {
+    "axe-core": "4.14.1",
+    "esbuild": "0.28.2",
+    "parse5": "8.1.1",
+    "playwright-core": "1.66.1",
+    "wrangler": "4.177.0"
+  }
+}

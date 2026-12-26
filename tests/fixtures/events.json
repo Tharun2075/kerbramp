@@ -1,0 +1,299 @@
+[
+ {
+  "type": "step",
+  "detail": {
+   "n": 1,
+   "name": "fetch",
+   "ms": 420,
+   "detail": "Page read, 6 KB"
+  }
+ },
+ {
+  "type": "meta",
+  "detail": {
+   "title": "Asha Community Clinic",
+   "url": "",
+   "mode": "ai",
+   "model": "gemini-3.5-flash-lite",
+   "notes": []
+  }
+ },
+ {
+  "type": "step",
+  "detail": {
+   "n": 2,
+   "name": "scan",
+   "ms": 610,
+   "detail": "10 barriers, 1 for a person"
+  }
+ },
+ {
+  "type": "count",
+  "detail": {
+   "round": 0,
+   "barriers": 10,
+   "needsPerson": 1
+  }
+ },
+ {
+  "type": "step",
+  "detail": {
+   "n": 3,
+   "name": "propose",
+   "ms": 2900,
+   "detail": "9 repairs proposed"
+  }
+ },
+ {
+  "type": "step",
+  "detail": {
+   "n": 4,
+   "name": "test",
+   "ms": 800,
+   "detail": "Each repair applied and scanned again"
+  }
+ },
+ {
+  "type": "fix",
+  "detail": {
+   "id": "1",
+   "state": "applied",
+   "rule": "html-has-lang",
+   "selector": "html",
+   "box": {
+    "x": 0,
+    "y": 0,
+    "w": 1200,
+    "h": 900
+   },
+   "why": "The page does not say which language it is in.",
+   "before": "<html>",
+   "after": "<html lang=\"en\">",
+   "role": "document",
+   "nameBefore": "",
+   "nameAfter": "",
+   "draft": true
+  }
+ },
+ {
+  "type": "fix",
+  "detail": {
+   "id": "2",
+   "state": "applied",
+   "rule": "image-alt",
+   "selector": "header > img",
+   "box": {
+    "x": 40,
+    "y": 24,
+    "w": 320,
+    "h": 180
+   },
+   "why": "The picture has no description.",
+   "before": "<img src=\"/clinic.jpg\">",
+   "after": "<img src=\"/clinic.jpg\" alt=\"Front door of the clinic with a ramp\">",
+   "role": "image",
+   "nameBefore": "",
+   "nameAfter": "Front door of the clinic with a ramp",
+   "draft": true
+  }
+ },
+ {
+  "type": "fix",
+  "detail": {
+   "id": "3",
+   "state": "applied",
+   "rule": "color-contrast",
+   "selector": ".hours",
+   "box": {
+    "x": 40,
+    "y": 230,
+    "w": 300,
+    "h": 24
+   },
+   "why": "Text is too pale to read: 2.6 to 1, needs 4.5 to 1.",
+   "before": "color:#999",
+   "after": "color:#666",
+   "role": "paragraph",
+   "nameBefore": "Open 9 to 5",
+   "nameAfter": "Open 9 to 5",
+   "draft": false
+  }
+ },
+ {
+  "type": "fix",
+  "detail": {
+   "id": "4",
+   "state": "applied",
+   "rule": "label",
+   "selector": "#phone",
+   "box": {
+    "x": 40,
+    "y": 300,
+    "w": 280,
+    "h": 36
+   },
+   "why": "The box has no label, so its purpose is not read out.",
+   "before": "<input id=\"phone\">",
+   "after": "<input id=\"phone\" aria-label=\"Phone number\">",
+   "role": "textbox",
+   "nameBefore": "",
+   "nameAfter": "Phone number",
+   "draft": true
+  }
+ },
+ {
+  "type": "count",
+  "detail": {
+   "round": 1,
+   "barriers": 6,
+   "needsPerson": 1
+  }
+ },
+ {
+  "type": "fix",
+  "detail": {
+   "id": "5",
+   "state": "rolled-back",
+   "rule": "button-name",
+   "selector": "form > button",
+   "box": {
+    "x": 40,
+    "y": 350,
+    "w": 44,
+    "h": 36
+   },
+   "why": "This repair made a new barrier, so it was undone.",
+   "before": "<button>",
+   "after": "<button aria-label=\"button\">",
+   "role": "button",
+   "nameBefore": "",
+   "nameAfter": "",
+   "draft": true
+  }
+ },
+ {
+  "type": "fix",
+  "detail": {
+   "id": "6",
+   "state": "refused",
+   "rule": "color-contrast",
+   "selector": ".note",
+   "box": {
+    "x": 40,
+    "y": 400,
+    "w": 300,
+    "h": 24
+   },
+   "why": "The suggested colour is still too pale: 3.9 to 1.",
+   "before": "color:#aaa",
+   "after": "color:#808080",
+   "role": "paragraph",
+   "nameBefore": "Bring your card",
+   "nameAfter": "Bring your card",
+   "draft": false
+  }
+ },
+ {
+  "type": "fix",
+  "detail": {
+   "id": "7",
+   "state": "applied",
+   "rule": "button-name",
+   "selector": "form > button",
+   "box": {
+    "x": 40,
+    "y": 350,
+    "w": 44,
+    "h": 36
+   },
+   "why": "The button has no name.",
+   "before": "<button>",
+   "after": "<button aria-label=\"Book a visit\">",
+   "role": "button",
+   "nameBefore": "",
+   "nameAfter": "Book a visit",
+   "draft": true
+  }
+ },
+ {
+  "type": "fix",
+  "detail": {
+   "id": "8",
+   "state": "applied",
+   "rule": "heading-order",
+   "selector": "main > h4",
+   "box": {
+    "x": 40,
+    "y": 450,
+    "w": 500,
+    "h": 30
+   },
+   "why": "The heading jumps from level 1 to level 4.",
+   "before": "<h4>",
+   "after": "<h2>",
+   "role": "heading",
+   "nameBefore": "Services",
+   "nameAfter": "Services",
+   "draft": false
+  }
+ },
+ {
+  "type": "fix",
+  "detail": {
+   "id": "9",
+   "state": "applied",
+   "rule": "color-contrast",
+   "selector": ".note",
+   "box": {
+    "x": 40,
+    "y": 400,
+    "w": 300,
+    "h": 24
+   },
+   "why": "Text is too pale to read: 2.3 to 1, needs 4.5 to 1.",
+   "before": "color:#aaa",
+   "after": "color:#5f5f5f",
+   "role": "paragraph",
+   "nameBefore": "Bring your card",
+   "nameAfter": "Bring your card",
+   "draft": false
+  }
+ },
+ {
+  "type": "count",
+  "detail": {
+   "round": 2,
+   "barriers": 3,
+   "needsPerson": 2
+  }
+ },
+ {
+  "type": "person",
+  "detail": {
+   "id": "p1",
+   "rule": "link-name",
+   "selector": "footer > a:nth-of-type(2)",
+   "why": "The link holds only an icon and its address does not say where it goes.",
+   "question": "Where does this link go?"
+  }
+ },
+ {
+  "type": "person",
+  "detail": {
+   "id": "p2",
+   "rule": "video-caption",
+   "selector": "video",
+   "why": "Captions must be written by someone who can hear the video.",
+   "question": "Does this video have captions?"
+  }
+ },
+ {
+  "type": "done",
+  "detail": {
+   "before": 10,
+   "after": 3,
+   "fixes": 7,
+   "ms": 14200
+  }
+ }
+]

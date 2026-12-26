@@ -1,0 +1,9 @@
+{
+  "axe": "4.14.1",
+  "ruleSet": "WCAG 2.0 and 2.1 levels A and AA, plus heading-order and empty-heading",
+  "updated": "2026-01-01T00:00:00Z",
+  "lastRealRun": { "url": "https://example.org/", "title": "Example", "before": 20, "after": 6, "ms": 31000, "at": "2026-01-01T00:00:00Z" },
+  "pages": [
+    { "name": "Example college page", "url": "https://example.org/", "kind": "college", "before": 20, "after": 6, "rulesOnlyAfter": 12, "ms": 31000, "rolledBack": 2, "needsPerson": 5, "newBarriers": 0, "at": "2026-01-01T00:00:00Z" }
+  ]
+}
