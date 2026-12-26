@@ -23,6 +23,9 @@ test('E14 live pages give their own results', { skip: !urls.length && 'no KERB_P
       const body = r.request().postDataJSON(), issues = body.issues?.map(({ image, ...issue }) => ({ ...issue, picture: Boolean(image) }));
       asked.push(r.json().then((answer) => ({ status: r.status(), page: body.page, issues, answer }), () => ({ status: r.status(), page: body.page, issues, answer: null })));
     });
+    /* The page exactly as the hosted reader gave it, so that the same page can be measured again. */
+    const read = {};
+    if (process.env.KERB_SAVE) g.page.on('response', (r) => { const u = new URL(r.url()); if (u.pathname === '/api/page' && r.ok()) read[u.searchParams.get('u')] ??= r.text().catch(() => undefined); });
     for (const url of urls) {
       asked = [];
       const r = await g.run(/^\d$/.test(url) ? { sample: url } : { url });
@@ -35,7 +38,7 @@ test('E14 live pages give their own results', { skip: !urls.length && 'no KERB_P
       if (process.env.SHOW) { const w = {}; for (const f of r.fixes) if (f.state !== 'applied') { const k = `${f.state} ${f.rule}: ${f.why}`; w[k] = (w[k] || 0) + 1; } console.log(Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 8)); for (const s of r.steps) console.log('   ', s.name, s.ms, s.detail); }
       if (process.env.KERB_SAVE) {
         await mkdir(process.env.KERB_SAVE, { recursive: true });
-        const html = pages[url], at = new Date().toISOString();
+        const html = pages[url] ?? await read[url], at = new Date().toISOString();
         await writeFile(`${process.env.KERB_SAVE}/${url.replace(/^https?:\/\//, '').replace(/\W+/g, '-').slice(0, 60)}-${at.replace(/\D/g, '').slice(0, 14)}.json`, JSON.stringify({
           url, at, source: own ? 'development model' : process.env.KERB_MODEL === 'real' ? 'live system' : 'stub', pageSha256: html && createHash('sha256').update(html).digest('hex'),
           done: r.done, meta: r.meta, steps: r.steps, fixes: r.fixes, persons: r.persons, asked: await Promise.all(asked), check: p.check, patch: p.json, diff: p.unifiedText, html,
