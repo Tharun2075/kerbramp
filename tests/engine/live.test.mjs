@@ -1,4 +1,4 @@
-/* E14: pages nobody prepared, read live. KERB_PAGES="url url", KERB_MODEL=real uses the real /api/fix (it spends the free daily model allowance), KERB_FETCH=here reads the pages from this machine, not through /api/page. Skipped without KERB_PAGES. */
+/* E14: pages nobody prepared, read live. KERB_PAGES="url url", KERB_MODEL=real uses the real /api/fix (it spends the free daily model allowance), KERB_KEY is the test key that skips the limit per visitor, KERB_FETCH=here reads the pages from this machine, not through /api/page. Skipped without KERB_PAGES. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rig } from './stub.mjs';
@@ -10,6 +10,7 @@ test('E14 live pages give their own results', { skip: !urls.length && 'no KERB_P
   try {
     if (process.env.KERB_FETCH !== 'here') await g.page.unroute('**/api/page?*'); await g.page.unroute('**/api/image?*');
     if (process.env.KERB_MODEL === 'real') await g.page.unroute('**/api/fix');
+    if (process.env.KERB_KEY) await g.page.route('**/api/fix', (r) => r.continue({ headers: { ...r.request().headers(), 'x-kr-key': process.env.KERB_KEY } }));
     for (const url of urls) {
       const r = await g.run(/^\d$/.test(url) ? { sample: url } : { url });
       if (r.error) { console.log(url, JSON.stringify(r.error)); continue; }

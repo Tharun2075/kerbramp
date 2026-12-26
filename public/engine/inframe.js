@@ -2,7 +2,7 @@
    runs axe-core on it, applies data-only patches and undoes them. MIT, Kerbramp. */
 (function () {
   'use strict';
-  var port = null, els = [], order = new WeakMap(), orig = [], contrast = {}, undoLog = {}, touched = new Set(), nextToken = 1, loaded = false;
+  var port = null, els = [], order = new WeakMap(), orig = [], contrast = {}, undoLog = {}, touched = new Set(), nextToken = 1, loaded = false, fresh = false;
   var FIELD = 'input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]),select,textarea';
   var GENERIC = /^(image|img|picture|photo|graphic|icon|logo|button|link|label|input|field|text|title|untitled|heading|alt|description|placeholder|here|click here)$/i;
   var attrNames = function (el) { return Element.prototype.getAttributeNames.call(el); };
@@ -86,8 +86,13 @@
     /* A <marquee> moves without CSS. Moving text covers other text, so every scan would find something else. */
     var halt = function () { document.querySelectorAll('marquee').forEach(function (m) { HTMLMarqueeElement.prototype.stop.call(m); }); };
     halt();
-    return Promise.all([css(), pics(), Promise.race([document.fonts.ready, wait(3500)])]).then(function (r) {
+    return Promise.all([css(), pics()]).then(function (r) {
       halt();
+      /* Fonts are asked for only once the style sheets are in and the page is laid out. */
+      if (document.body) document.body.getBoundingClientRect();
+      return Promise.race([document.fonts.ready, wait(2500)]).then(function () { return r; });
+    }).then(function (r) {
+      fresh = true;
       var body = document.body, text = squash(body && body.innerText);
       var things = body ? body.querySelectorAll('img,input,select,textarea,button,a[href],video,svg').length : 0;
       return { title: title, lang: getA(document.documentElement, 'lang') || '', elements: els.length, scripts: scripts,
@@ -96,7 +101,34 @@
     });
   }
 
+  /* The first scan waits until nothing has moved or changed colour between two looks, two seconds at most. */
+  function looks() {
+    var h = 0;
+    els.forEach(function (el) {
+      if (!el.isConnected) return;
+      var b = el.getBoundingClientRect(), t = b.x.toFixed(1) + ',' + b.y.toFixed(1) + ',' + b.width.toFixed(1) + ',' + b.height.toFixed(1), c = getComputedStyle(el);
+      t += c.color + c.backgroundColor + c.visibility + c.opacity;
+      for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0;
+    });
+    return h;
+  }
+  function atRest() {
+    if (!fresh) return Promise.resolve();
+    fresh = false;
+    var end = performance.now() + 2000, last = looks(), same = 0;
+    return (function again() {
+      return wait(120).then(function () {
+        var now = looks();
+        same = now === last ? same + 1 : 0; last = now;
+        if (same < 2 && performance.now() < end) return again();
+      });
+    })();
+  }
+
   function scan(a) {
+    return atRest().then(function () { return check(a); });
+  }
+  function check(a) {
     return axe.run(document, Object.assign({}, a.options, { elementRef: true })).then(function (res) {
       contrast = {};
       var pick = function (list) {
