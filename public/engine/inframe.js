@@ -79,7 +79,9 @@
     imgs.forEach(function (el) { delA(el, 'loading'); });
     var css = settle(sheets, 3500), pics = settle(imgs, 3500);
     var calm = new CSSStyleSheet();
-    calm.replaceSync('*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition:none!important;caret-color:transparent!important}');
+    calm.replaceSync('*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition:none!important;caret-color:transparent!important}' +
+      /* Films stay off in the copy, and many pages keep a film unseen until a script starts it: show its still picture. */
+      'video[poster]{opacity:1!important}');
     document.adoptedStyleSheets = [calm];
     document.replaceChild(document.adoptNode(doc.documentElement), document.documentElement);
     loaded = true;

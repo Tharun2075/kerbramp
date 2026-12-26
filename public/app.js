@@ -324,7 +324,9 @@ function onFix(f) {
 function onPerson(p) {
   p = { ...p, box: boxOf(p.box) };
   S.people.push(p);
-  trace("fix", "ask", "ask", `For a person: ${p.question}`, p.why);
+  const same = S.people.filter(x => x.question === p.question && x.why === p.why).length;
+  if (same === 1) { trace("fix", "ask", "ask", `For a person: ${p.question}`, p.why); p.row = $("#trace").lastElementChild; }
+  else { p.row = S.people.find(x => x.question === p.question && x.why === p.why).row; let n = p.row.querySelector(".places"); if (!n) { n = h("small", { class: "places" }); p.row.querySelector("small").after(n); } n.textContent = `${same} places on the page`; }
   mark($("#marksb"), "p" + p.id, p.box, "for a person", "ask"); mark($("#marksa"), "p" + p.id, p.box, "for a person", "ask");
 }
 function onDone(d) {
@@ -391,10 +393,11 @@ function review() {
   $("#review").hidden = false;
   if (words.length || plain.length) lists.append(h("p", { class: "notice", id: "notreal" }, "Below you see what a screen reader is told before and after. This does not replace testing with a real screen reader."));
   if (words.length) lists.append(group("words", S.meta.mode === "rules" ? "Words to check" : "Words the AI wrote", "Each one is a draft. Read it, change it if it is wrong, then approve or reject it.", null, words.map(wordItem)));
-  if (plain.length) lists.append(group("plain", "Repairs worked out by rules", "Colours, heading levels and label links. No words were written.",
+  if (plain.length) lists.append(group("plain", "Repairs worked out by rules", "Colours, heading levels, label links and pictures that only repeat the words beside them. No words were written.",
     h("button", { type: "button", id: "all", class: "main", onclick: () => { plain.forEach(f => decide(f, true)); document.querySelectorAll("#plain input").forEach(i => { i.checked = true; }); say(`${many(plain.length, "repair")} approved.`); } }, plain.length === 1 ? "Approve this repair" : `Approve all ${plain.length} rule repairs`), plain.map(plainItem)));
-  if (S.people.length) lists.append(group("people", "Questions for a person", "No tool can answer these. They are not in the patch.", null, S.people.map(p => h("div", { class: "item" },
-    h("div", null, h("h4", null, icon("ask", "ask"), p.question), h("p", { class: "where" }, p.selector)), h("p", null, p.why)))));
+  if (S.people.length) lists.append(group("people", "Questions for a person", "No tool can answer these. They are not in the patch.", null, [...Map.groupBy(S.people, p => p.question + p.why).values()].map(([p, ...more]) => h("div", { class: "item" },
+    h("div", null, h("h4", null, icon("ask", "ask"), p.question), h("p", { class: "where" }, p.selector),
+      more.length ? h("details", null, h("summary", null, `${many(more.length, "more place")} with the same question`), more.map(x => h("p", { class: "where" }, x.selector))) : null), h("p", null, p.why)))));
   if (not.length) lists.append(group("not", "Tried and not kept", "These are not in the patch. The barrier is still there.", null, not.map(f => h("div", { class: "item", "data-state": f.state },
     h("div", null, h("h4", null, icon((OUTCOME[f.state] || OUTCOME.refused)[0], (OUTCOME[f.state] || OUTCOME.refused)[1]), `${f.state === "rolled-back" ? "Undone" : f.state === "refused" ? "Refused" : "Not tested in time"}: ${rule(f.rule)[1].toLowerCase()}`), h("p", { class: "where" }, f.selector)),
     h("div", { class: "work2" }, h("p", null, f.why), told(f, false) === told(f, true) ? null : tellBlock(f, "It would have said"))))));

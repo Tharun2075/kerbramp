@@ -167,7 +167,7 @@ class Engine extends EventTarget {
       if (d && pictured.has(d.picture)) return null;
       if (d?.quiet) {
         this.tried.add(hit.key);
-        this.plain.push({ id: String(++this.ids), hit, idx: hit.idx, pair: -1, human: false, patch: { op: 'setAttr', name: 'alt', value: '' },
+        this.plain.push({ id: String(++this.ids), hit, idx: hit.idx, pair: -1, human: false, quiet: true, patch: { op: 'setAttr', name: 'alt', value: '' },
           why: `This small picture sits inside a link or button that already says "${cut(d.quiet, 80)}". A fixed rule gave it an empty description, so the words are not read out twice.` });
         return null;
       }
@@ -295,7 +295,7 @@ class Engine extends EventTarget {
   publish(item, state, why, now) {
     const r = item.res || {}, was = r.info || {};
     const pub = { id: item.id, state, rule: item.hit.rule, selector: item.hit.selector, box: now?.box || was.box || { x: 0, y: 0, w: 0, h: 0 }, why: cut(why, 400), before: cut(r.before, 2000), after: cut(r.after, 2000),
-      role: cut(now?.role || was.role, 60), nameBefore: cut(was.name, 300), nameAfter: cut(now ? now.name : was.name, 300), draft: isDraft(item.patch) };
+      role: cut(now?.role || was.role, 60), nameBefore: cut(was.name, 300), nameAfter: cut(now ? now.name : was.name, 300), draft: isDraft(item.patch) && !item.quiet };
     this.seen.add(item.hit.key);
     this.fixes.push(Object.assign(item, { pub, approved: false }));
     this.emit('fix', { ...pub });

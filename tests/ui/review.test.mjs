@@ -18,6 +18,8 @@ test("U4 locked until seen, a reject changes list, count and export, the rest sh
   const not = await p.innerText("#not"); assert.match(not, /Undone/); assert.match(not, /Refused/); assert.match(not, /3\.9 to 1/);
   const ev = JSON.parse(await readFile(new URL("../fixtures/events.json", import.meta.url))), ask = await p.innerText("#people");
   for (const { type, detail } of ev) { if (type === "person") assert.ok(ask.includes(detail.question) && ask.includes(detail.why) && detail.question.endsWith("?")); if (type === "fix" && detail.state !== "applied") assert.ok(not.includes(detail.why)); }
+  assert.equal(await p.locator("#people .item").count(), 2, "the same question is asked once"); await p.click("#people summary"); assert.match(await p.innerText("#people"), /1 more place with the same question[\s\S]*footer > \.second-place/);
+  assert.equal(await p.locator("#trace .places").innerText(), "2 places on the page");
   const [r] = await Promise.all([p.waitForEvent("download"), p.click("#report")]); assert.match(r.suggestedFilename(), /\.html$/);
   await p.click("#plain .item[data-id='9'] input"); assert.equal(await p.innerText("#exported"), "", "an old result is cleared when the choice changes");
   assert.deepEqual(p.problems, []);

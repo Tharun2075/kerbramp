@@ -288,6 +288,16 @@
   }
  },
  {
+  "type": "person",
+  "detail": {
+   "id": "p9",
+   "rule": "link-name",
+   "selector": "footer > .second-place",
+   "why": "The link holds only an icon and its address does not say where it goes.",
+   "question": "Where does this link go?"
+  }
+ },
+ {
   "type": "done",
   "detail": {
    "before": 10,

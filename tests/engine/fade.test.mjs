@@ -24,6 +24,14 @@ test('faded text, stubborn colours and icons', async (t) => {
     assert.equal(r.done.after, 1); assert.equal(r.fixes.filter((f) => f.state === 'applied').length, 0);
   });
 
+  await t.test('a film the page hides until a script starts it shows its still picture, on both sides', async () => {
+    const r = await g.run({ html: pageOf(`<video class="v" poster="${svg}" muted></video>`, '.v{opacity:0;width:200px;height:90px}') });
+    assert.equal(r.error, null);
+    const seen = [];
+    for (const f of g.page.frames().slice(1)) seen.push(...await f.evaluate(() => [...document.querySelectorAll('video')].map((v) => getComputedStyle(v).opacity)));
+    assert.deepEqual(seen, ['1', '1']);
+  });
+
   await t.test('a colour marked important can still be repaired', async () => {
     const r = await g.run({ html: pageOf('<p class="i">Hard to read</p>', '.i{color:#bbb!important}') });
     assert.equal(r.done.after, 0); assert.equal(r.fixes[0].state, 'applied');
@@ -33,7 +41,7 @@ test('faded text, stubborn colours and icons', async (t) => {
     g.on.bodies.length = 0;
     const r = await g.run({ html: pageOf(`<a href="/s"><img src="${svg}"> Students</a> <button>Help <img src="${svg}"></button>`) });
     assert.equal(r.done.before, 2); assert.equal(r.done.after, 0); assert.equal(g.on.bodies.length, 0);
-    for (const f of r.fixes) { assert.match(f.after, /alt=""/); assert.match(f.why, /already says "(Students|Help)"/); assert.equal(f.draft, true); }
+    for (const f of r.fixes) { assert.match(f.after, /alt=""/); assert.match(f.why, /already says "(Students|Help)"/); assert.equal(f.draft, false, 'no words were written'); }
   });
 
   await t.test('a big picture, a picture alone in a link and one outside a link still need words', async () => {
