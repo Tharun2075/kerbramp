@@ -11,7 +11,7 @@ export default {
     const AI = {
       async run(model, input) {
         const response = await fetch("https://ai.stub/run", { method: "POST", body: JSON.stringify({ model, input }) });
-        if (!response.ok) throw new Error("4006: daily allowance used");
+        if (!response.ok) throw new Error(await response.text());
         return response.json();
       },
     };

@@ -24,7 +24,7 @@ export function createEngine({ beforeEl, afterEl }) {
       if (off) return;
       if (opt.hang && type === "count") await wait(opt.hang);
       if (type === "fix") { fixes.set(String(detail.id), { ...detail }); if (detail.state === "applied") repairs[detail.id]?.(after.contentDocument); }
-      send(type, type === "meta" ? { ...detail, notes: opt.notes || detail.notes, mode: opt.mode || detail.mode } : detail);
+      send(type, type === "meta" ? { ...detail, notes: opt.notes || detail.notes, mode: opt.mode || detail.mode, saved: opt.saved } : detail);
       if (type === "done") return detail;
     }
   };

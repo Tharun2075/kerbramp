@@ -2,6 +2,7 @@
 // data from outside: it is parsed here and still has to pass checkPatch before anyone sees it.
 import { scrubHint, scrubMarkup, scrubText } from "./scrub.js";
 import { isPicture } from "./patches.js";
+import { bookUnits } from "./quota.js";
 
 const TIME_LIMIT = 12_000;
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models/";
@@ -97,16 +98,33 @@ async function askGemini(env, page, issues) {
   return (answer.candidates?.[0]?.content?.parts ?? []).filter((part) => !part.thought).map((part) => part.text ?? "").join("");
 }
 
-async function askWorkersAi(env, page, issues) {
+// The host counts units: so many per million tokens read and written. The prices stand beside the model's name.
+const MOST_WORDS_OUT = 3000;
+const MOST_TOKENS_PER_PICTURE = 1200;
+function price(env, read, written) {
+  const [perRead, perWritten] = [Number(env.CF_UNITS_IN), Number(env.CF_UNITS_OUT)];
+  if (!(perRead > 0 && perWritten > 0)) throw new Error("no price for this model");
+  return Math.max(1, Math.ceil((read * perRead + written * perWritten) / 1_000_000));
+}
+
+async function askWorkersAi(env, page, issues, tester) {
   const parts = [{ type: "text", text: question(page, issues) }];
   issues.forEach((issue, i) => {
     if (!issue.image) return;
     parts.push({ type: "text", text: `Picture for item ${i + 1}:` }, { type: "image_url", image_url: { url: `data:${issue.image.mime};base64,${issue.image.b64}` } });
   });
+  // A token is never shorter than one byte, so the byte count is a ceiling. 500 covers the frame around the messages.
+  const bytes = new TextEncoder().encode(INSTRUCTIONS + parts.map((part) => part.text ?? "").join("")).length;
+  const pictures = parts.filter((part) => part.type === "image_url").length;
+  const booking = await bookUnits(env, price(env, bytes + 500 + pictures * MOST_TOKENS_PER_PICTURE, MOST_WORDS_OUT), tester);
+  if (!booking.ok) throw new Error(`not booked: ${booking.reason}`);
   const answer = await inTime(() => env.AI.run(env.CF_MODEL, {
     messages: [{ role: "system", content: INSTRUCTIONS }, { role: "user", content: parts.length > 1 ? parts : parts[0].text }],
-    max_tokens: 3000, temperature: 0.2, chat_template_kwargs: { enable_thinking: false },
+    max_tokens: MOST_WORDS_OUT, temperature: 0.2, chat_template_kwargs: { enable_thinking: false },
   }));
+  const { prompt_tokens: read, completion_tokens: written } = answer?.usage ?? {};
+  // No token count in the answer: the full booking stays.
+  if (read > 0 && written > 0) await booking.settle(price(env, read, written));
   return answer?.response ?? answer?.choices?.[0]?.message?.content ??
     (answer?.output ?? []).filter((part) => part?.type === "message").flatMap((part) => part.content ?? []).map((part) => part?.text ?? "").join("");
 }
@@ -148,13 +166,17 @@ async function remembered(model, page, sent) {
   };
 }
 
+// Error 3036 in the documents, seen as 4006 too: the free units of the day are used up, until midnight UTC.
+const UNITS_GONE = /\b(3036|4006)\b|daily free allocation|^not booked: units$/i;
+
 // Tries each model in turn. `accept` turns raw answers into usable ones; an empty result means "next".
-// `fresh` skips the store, so a repeated test really asks again.
+// `fresh` marks our own test: it skips the store, so a repeated test really asks again. `spent` says the free units of the day are gone.
 export async function askModels(env, country, page, issues, accept, fresh = false) {
   const chain = [];
+  let spent = false;
   // A picture nobody attached cannot be described, so that item is not sent.
   const sent = issues.filter((issue) => !isPicture(issue.rule) || issue.image);
-  if (!sent.length) return null;
+  if (!sent.length) return { answers: null, spent };
   if (geminiAllowed(country) && env.GEMINI_KEY && env.GEMINI_MODEL) {
     chain.push([env.GEMINI_MODEL, askGemini]);
   }
@@ -163,17 +185,18 @@ export async function askModels(env, country, page, issues, accept, fresh = fals
     try {
       const store = fresh ? null : await remembered(model, page, sent);
       const known = await store?.read();
-      const answer = known ?? await ask(env, page, sent);
+      const answer = known ?? await ask(env, page, sent, fresh);
       const answers = accept(parse(answer, sent));
       if (answers.size) {
         if (store && known === undefined) await store.keep(typeof answer === "string" ? answer : JSON.stringify(answer));
-        return { model, answers };
+        return { model, answers, spent };
       }
       console.log(`${model}: nothing usable for ${sent.length} items`);
     } catch (error) {
       // Out of quota, late or unreadable: the next one is tried. The log gets the reason, never the page.
+      if (ask === askWorkersAi && UNITS_GONE.test(String(error?.message))) spent = true;
       console.log(`${model}: ${error instanceof SyntaxError ? "unreadable JSON" : String(error?.message).slice(0, 160)}`);
     }
   }
-  return null;
+  return { answers: null, spent };
 }

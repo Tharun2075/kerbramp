@@ -6,7 +6,8 @@ import { build } from "esbuild";
 import { Miniflare, Response, convertV4MiniflareOptions } from "miniflare";
 
 const here = (name) => fileURLToPath(new URL(name, import.meta.url));
-const bundle = async (name) => (await build({
+const bundle = async (name, saved) => (await build({
+  ...(saved ? { plugins: [{ name: "saved", setup: (b) => b.onLoad({ filter: /saved-data\.js$/ }, () => ({ contents: `export default ${JSON.stringify(saved)}` })) }] } : {}),
   entryPoints: [here(name)], bundle: true, format: "esm", write: false, target: "es2022", external: ["cloudflare:*"],
 })).outputFiles[0].text;
 
@@ -21,7 +22,7 @@ export const geminiSays = (data) => Response.json({
 });
 export const aiSays = (data) => Response.json({ response: typeof data === "string" ? data : JSON.stringify(data) });
 
-export async function start({ counter = true, cache = false } = {}) {
+export async function start({ counter = true, cache = false, saved = {}, prices = ["10000", "30000"], calls = "on", model = SECOND } = {}) {
   const world = {
     calls: [],
     site: () => new Response("nothing here", { status: 404 }),
@@ -33,8 +34,8 @@ export async function start({ counter = true, cache = false } = {}) {
     workers: [
       {
         // Most tests ask the same question with a different world behind it, so they run without a store.
-        ...common, name: "functions", cacheAPI: cache, script: await bundle("entry.js"),
-        bindings: { GEMINI_MODEL: MODEL, CF_MODEL: SECOND, GEMINI_KEY: "test-key", BYPASS_KEY: KEY },
+        ...common, name: "functions", cacheAPI: cache, script: await bundle("entry.js", saved),
+        bindings: { GEMINI_MODEL: MODEL, CF_MODEL: model, CF_UNITS_IN: prices[0], CF_UNITS_OUT: prices[1], GEMINI_KEY: "test-key", BYPASS_KEY: KEY },
         ...(counter ? { durableObjects: { COUNTER: { className: "Counter", scriptName: "counter" } } } : {}),
         async outboundService(request) {
           const url = new URL(request.url);
@@ -47,7 +48,7 @@ export async function start({ counter = true, cache = false } = {}) {
         },
       },
       {
-        ...common, name: "counter", script: await bundle("counter-entry.js"),
+        ...common, name: "counter", script: await bundle("counter-entry.js"), bindings: { AI_CALLS: calls },
         durableObjects: { COUNTER: { className: "Counter", useSQLite: true } },
       },
     ],

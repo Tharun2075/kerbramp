@@ -15,6 +15,10 @@ export const LIMITS = {
   // Several people can share one office or college address, so pictures get more room than pages.
   fetchesPerVisitorHour: { page: 120, image: 600 },
   fetchesPerDay: { page: 1500, image: 6000 },
+  // The host gives the whole account 10,000 free units a day and stops late, so we stop first.
+  unitsPerDay: 9000,
+  // Our own tests stop here. What is left belongs to visitors.
+  unitsPerDayTester: 7000,
 };
 
 const dayName = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -39,8 +43,11 @@ export class Counter extends DurableObject {
   ping() { return this.sql.exec("SELECT 1 AS ok").one().ok; }
 
   // kind: "run" | "page" | "image". Answers {ok:true} or {ok:false, reason}.
-  async take({ kind, ip, run, skipVisitor = false }) {
+  async take({ kind, ip, run, skipVisitor = false, books = false }) {
     if (!["run", "page", "image"].includes(kind)) throw new Error("unknown kind");
+    // The switch for every address at once: only the exact word "on" lets an AI call through.
+    // An older copy of the site that does not book its units is refused too.
+    if (kind === "run" && (this.env.AI_CALLS !== "on" || books !== true)) return { ok: false, reason: "off" };
     const now = this.now();
     ip = network(ip);
     // Yesterday's salt is looked at too, so midnight does not hand out a second hour.
@@ -51,6 +58,23 @@ export class Counter extends DurableObject {
     return kind === "run"
       ? this.#takeRun(now, today, before, String(run), skipVisitor === true)
       : this.#takeFetch(now, today, before, kind, skipVisitor === true);
+  }
+
+  // Before each call to the host's model: books the most units it can cost, or refuses.
+  book({ units, tester = false }) {
+    if (this.env.AI_CALLS !== "on") return { ok: false, reason: "off" };
+    if (!Number.isInteger(units) || units < 1) throw new Error("bad units");
+    const day = dayName(this.now());
+    const used = this.sql.exec("SELECT n FROM totals WHERE day = ? AND kind = 'units'", day).toArray()[0]?.n ?? 0;
+    if (used + units > (tester === true ? LIMITS.unitsPerDayTester : LIMITS.unitsPerDay)) return { ok: false, reason: "units" };
+    this.sql.exec("INSERT INTO totals (day, kind, n) VALUES (?, 'units', ?) ON CONFLICT (day, kind) DO UPDATE SET n = n + excluded.n", day, units);
+    return { ok: true, day };
+  }
+
+  // After the call: the real cost takes the place of the booked one. Never told means the booking stays.
+  settle({ day, units, used }) {
+    if (![units, used].every((n) => Number.isInteger(n) && n > 0)) throw new Error("bad units");
+    this.sql.exec("UPDATE totals SET n = n - ? + ? WHERE day = ? AND kind = 'units'", units, used, day);
   }
 
   #salt(day) {

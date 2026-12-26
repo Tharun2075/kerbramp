@@ -30,7 +30,8 @@ function checkHtml(html) {
   return html;
 }
 
-function checkIssues({ page, issues }) {
+function checkIssues({ page, issues, sample }) {
+  if (sample !== undefined && !(typeof sample === "string" && /^[1-9]$/.test(sample))) throw bad("sample must be one digit.");
   if (!isObject(page)) throw bad("page is missing.");
   const cleanPage = {
     title: text(page.title, 200, "page.title"),
@@ -63,7 +64,7 @@ function checkIssues({ page, issues }) {
     }
     return clean;
   });
-  return { page: cleanPage, issues: cleanIssues };
+  return { page: cleanPage, issues: cleanIssues, sample };
 }
 
 function checkPicture(image) {

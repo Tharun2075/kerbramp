@@ -217,14 +217,14 @@ class Engine extends EventTarget {
     this.calls++;
     const page = { title: cut(this.info.title, 200), lang: cut(this.info.lang, 100), url: cut(this.url, 2048) };
     try {
-      const res = await fetch('/api/fix', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ run: this.runId, page, issues: chunk.map((i) => i.send) }),
+      const res = await fetch('/api/fix', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ run: this.runId, ...(this.sample ? { sample: this.sample } : {}), page, issues: chunk.map((i) => i.send) }),
         signal: AbortSignal.any([this.stop.signal, AbortSignal.timeout(Math.max(1, T.abort - this.now()))]) });
       const a = await res.json();
       if (!res.ok || !Array.isArray(a?.fixes)) return null;
       const rules = a.mode === 'rules';
       this.answers[rules ? 'rules' : 'ai']++;
-      const next = { mode: this.answers.ai ? 'ai' : 'rules', model: rules && this.answers.ai ? this.meta.model : cut(a.model, 80), notes: a.notice === 'limit' && !this.meta.notes.includes('limit') ? [...this.meta.notes, 'limit'] : this.meta.notes };
-      if (next.mode !== this.meta.mode || next.model !== this.meta.model || next.notes !== this.meta.notes) this.setMeta(next);
+      const next = { mode: this.answers.ai ? 'ai' : 'rules', model: rules && this.answers.ai ? this.meta.model : cut(a.model, 80), notes: [...new Set([...this.meta.notes, ...['limit', 'units', 'off'].filter((n) => a.notice === n), ...(a.saved ? ['saved'] : [])])], ...(a.saved ? { saved: a.saved } : {}) };
+      if (next.mode !== this.meta.mode || next.model !== this.meta.model || next.notes.length !== this.meta.notes.length) this.setMeta(next);
       return { rules, fixes: a.fixes.slice(0, 50).filter((f) => f && typeof f === 'object'), needsHuman: (Array.isArray(a.needsHuman) ? a.needsHuman : []).slice(0, 50) };
     } catch { return null; }
   }

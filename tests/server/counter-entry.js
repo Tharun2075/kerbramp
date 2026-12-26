@@ -16,5 +16,11 @@ export class Counter extends Real {
     if (this.mode === "slow") await new Promise((done) => setTimeout(done, 3000));
     return super.take(slot);
   }
+  async book(units) {
+    if (this.mode === "book-throw") throw new Error("broken");
+    if (this.mode === "book-slow") await new Promise((done) => setTimeout(done, 3000));
+    return super.book(units);
+  }
+  units(n) { this.sql.exec("INSERT INTO totals (day, kind, n) VALUES (?, 'units', ?) ON CONFLICT (day, kind) DO UPDATE SET n = excluded.n", new Date(this.now()).toISOString().slice(0, 10), n); }
 }
 export default { fetch: () => new Response("not found", { status: 404 }) };

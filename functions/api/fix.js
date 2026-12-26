@@ -4,6 +4,7 @@ import { readInput } from "../_lib/input.js";
 import { scanHtml } from "../_lib/scan.js";
 import { hasBypass, takeSlot, visitorIp } from "../_lib/quota.js";
 import { askModels } from "../_lib/models.js";
+import { savedFor } from "../_lib/saved.js";
 import { byRule, settled } from "../_lib/rules.js";
 import { checkPatch, isPicture, sentence } from "../_lib/patches.js";
 
@@ -19,19 +20,22 @@ export const onRequest = endpoint("POST", async ({ request, env }) => {
 
   // Nothing to repair costs nothing.
   const tester = issues.length > 0 && await hasBypass(request, env);
-  const slot = !issues.length ? "none" : await takeSlot(env, {
+  const saved = tester ? null : savedFor(input.sample, issues);
+  const slot = !issues.length || saved ? "none" : await takeSlot(env, {
     kind: "run", ip: visitorIp(request), run: input.run, skipVisitor: tester,
   });
-  let asked = null;
+  let asked = saved && { ...saved, answers: usable(saved.answers, issues, false) };
   if (slot === "ok") {
     const sent = issues.filter((issue) => !(pasted && isPicture(issue.rule)) && !settled(issue, page)).slice(0, MODEL_ISSUES);
     asked = await askModels(env, request.cf?.country, page, sent, (answers) => usable(answers, issues, pasted), tester);
   }
 
+  const byModel = asked?.answers?.size ? asked.answers : null;
+  const notice = ["limit", "off"].includes(slot) ? slot : asked?.spent && !byModel ? "units" : null;
   const fixes = [];
   const needsHuman = [];
   for (const issue of issues) {
-    const answer = asked?.answers.get(issue.id) ?? byRule(issue, page);
+    const answer = byModel?.get(issue.id) ?? byRule(issue, page);
     if (!answer.patch) { needsHuman.push({ id: issue.id, why: answer.person }); continue; }
     if (guessed(answer)) { needsHuman.push({ id: issue.id, why: `The page does not prove a name. A draft that was not used: "${answer.patch.value}".` }); continue; }
     fixes.push({
@@ -42,9 +46,10 @@ export const onRequest = endpoint("POST", async ({ request, env }) => {
   }
   return json({
     title: page.title.trim() || "Untitled page",
-    model: asked?.model ?? "rules",
-    mode: asked ? "ai" : "rules",
-    ...(slot === "limit" ? { notice: "limit" } : {}),
+    model: byModel ? asked.model : "rules",
+    mode: byModel ? "ai" : "rules",
+    ...(notice ? { notice } : {}),
+    ...(saved && byModel ? { saved: saved.at } : {}),
     fixes, needsHuman,
   });
 });

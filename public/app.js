@@ -65,7 +65,9 @@ const NOTE = {
   "css-blocked": "Some of the page's styles did not load. Its colours are judged without them, so look at colour repairs closely.",
   truncated: "The page is long. We read the first 3 MB and left the rest alone.",
   "js-only": "Parts of this page are drawn by scripts, which we do not run. Those parts were not checked.",
-  limit: "This page has more barriers than one run can repair. What is left stays on the list.",
+  limit: "The limit on AI calls was reached. What came after it was repaired by fixed rules only, and missing words are left for you. Try again in an hour.",
+  units: "Today's free AI units are used up. They come back at midnight UTC, 5:30 am in India. Until then fixed rules do the repairs, and missing words, such as image descriptions, are left for you.",
+  off: "The AI is switched off on this copy of the site, so this run uses fixed rules only. Missing words, such as image descriptions, are left for you.",
   rules: "The AI model is not available, so this run uses fixed rules only. Missing words, such as image descriptions, are left for you.",
 };
 const STEP = { fetch: "Read the page", scan: "Count the barriers", look: "Look at the code", propose: "Write repairs", apply: "Put repairs on the copy", test: "Test each repair" };
@@ -237,6 +239,7 @@ function idle() {
     }
   } else { bigText("Automatic checks", results ? "Last real run: not measured yet." : "Loading the last run."); ramp([1, 0]); }
 }
+const moment = t => t ? `${new Date(t).toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).replace(" at ", ", ")} UTC` : "";
 const day = t => t ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
 
 /* ---------- measured pages ---------- */
@@ -299,7 +302,11 @@ function onStep(d) {
 function onMeta(d) {
   S.meta = d;
   if (d.title) $("#caption").textContent = `${d.title}. A copy in your browser, the live site is not touched.`;
-  $("#notes").replaceChildren(...[...(d.notes || []), ...(d.mode === "rules" ? ["rules"] : [])].filter(n => NOTE[n]).map(n => h("p", { class: "notice" }, NOTE[n])));
+  const notes = d.notes || [], r = results?.lastRealRun, spent = notes.includes("units"), told = spent || notes.includes("off");
+  const lines = [...notes, ...(d.mode === "rules" && !told ? ["rules"] : [])].map(n => n === "saved"
+    ? `The AI wrote these repairs on ${day(d.saved)} and we saved them, so a sample uses no AI units. The page is counted and every repair is tested now, in your browser.` : NOTE[n]);
+  if (spent && r) lines.push(`Last run with the AI: ${r.title || r.url}, ${moment(r.at)}. Automatic checks failing went from ${r.before} to ${r.after}.`);
+  $("#notes").replaceChildren(...lines.filter(Boolean).map(t => h("p", { class: "notice" }, t)));
 }
 function onCount(d) {
   S.counts.push(d.barriers);

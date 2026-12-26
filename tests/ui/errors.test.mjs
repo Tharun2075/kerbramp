@@ -1,5 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { kit, run, ended } from "./kit.mjs";
 let k; before(async () => { k = await kit(); }); after(() => k.close());
 const codes = ["bad_url", "blocked_host", "blocked_caller", "not_html", "too_big", "rate_limited", "upstream_error", "upstream_timeout", "bad_input", "frame_failed", "frame_navigated", "js_only", "scan_timeout"];
@@ -19,6 +20,25 @@ test("U3 every note is shown, and rules mode says so", async () => {
   const p = await k.open({ fake: { notes: ["css-blocked", "truncated", "js-only", "limit"], mode: "rules" } }); await run(p);
   const n = await p.locator("#notes .notice").allInnerTexts(); assert.equal(n.length, 5); assert.equal(new Set(n).size, 5); assert.match(n[4], /fixed rules only/);
   assert.doesNotMatch(await p.innerText("#review"), /the AI wrote/);
+});
+test("U3 used-up AI units are said plainly, next to the last run that had the AI", async () => {
+  const example = JSON.parse(await readFile(new URL("../fixtures/results.example.json", import.meta.url))), full = await kit(example), r = example.lastRealRun;
+  try {
+    const p = await full.open({ fake: { notes: ["units"], mode: "rules" } }); await run(p);
+    const n = await p.locator("#notes .notice").allInnerTexts(); assert.equal(n.length, 2);
+    assert.match(n[0], /free AI units are used up.*midnight UTC, 5:30 am in India.*fixed rules/);
+    assert.ok([r.title, "1 January 2026, 00:00 UTC", `from ${r.before} to ${r.after}`].every(t => n[1].includes(t)), n[1]);
+    assert.doesNotMatch(await p.innerText("#review"), /the AI wrote/); assert.deepEqual(p.problems, []);
+  } finally { await full.close(); }
+  const q = await k.open({ fake: { notes: ["units"], mode: "rules" } }); await run(q); assert.equal(await q.locator("#notes .notice").count(), 1);
+});
+test("U3 a switched-off AI is said once, plainly", async () => {
+  const p = await k.open({ fake: { notes: ["off"], mode: "rules" } }); await run(p);
+  const n = await p.locator("#notes .notice").allInnerTexts(); assert.equal(n.length, 1); assert.match(n[0], /switched off.*fixed rules only/);
+});
+test("U3 a sample with saved words says when the AI wrote them", async () => {
+  const p = await k.open({ fake: { notes: ["saved"], saved: "2026-12-27T01:00:00Z" } }); await run(p, 1);
+  const n = await p.locator("#notes .notice").allInnerTexts(); assert.equal(n.length, 1); assert.match(n[0], /wrote these repairs on 27 December 2026 and we saved them.*tested now/);
 });
 test("U3 a slow run still shows progress at 30 s", async () => {
   const p = await k.open({ fake: { hang: 32000, speed: 1 } }); await p.click("[data-sample='1']"); await p.waitForTimeout(5000);
