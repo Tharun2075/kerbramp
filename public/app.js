@@ -516,7 +516,7 @@ const givenItem = f => /^heading/.test(f.rule) ? plainItem(f) : wordItem(f);
 function addGiven(f) {
   if (!$("#given")) {
     const at = $("#people") || $("#not") || $("#end");
-    at.before(group("given", "Words you gave", "You wrote these, so they are approved. You can still change or reject them.", null, []));
+    at.before(group("given", "Words you gave", "These came from you, so they are approved. You can still change the words, or reject any of them.", null, []));
     if (!$("#notreal")) $("#lists").prepend(h("p", { class: "notice", id: "notreal" }, "Below you see what a screen reader is told before and after. This does not replace testing with a real screen reader."));
   }
   $("#given .grouphead").nextElementSibling.append(givenItem(f));

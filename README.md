@@ -124,7 +124,7 @@ The scorer was one AI model, not a panel of people. Each page has few names here
 
 **Our own page:** we ran the same checker on Kerbramp itself, with its standard rules, best-practice ones included: start, result, review, export and error screens, at 1440 and 390 pixels wide, light and dark. It found 0 problems on 20 screens. For some text it could not decide the contrast by itself. The before and after pictures of the visitor's page are left out, because they are broken on purpose.
 
-**Our own tests:** 239 run, 238 passed, 1 not run (it needs live page addresses).
+**Our own tests:** 248 run, 247 passed, 1 not run (it needs live page addresses).
 
 ## AI tools used
 
