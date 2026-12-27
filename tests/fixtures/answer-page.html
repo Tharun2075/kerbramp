@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html>
+<head><title>Lakeside Clinic</title>
+<style>body{font-family:sans-serif;background:#fff;color:#222}.note{color:#a9a9a9}.btn{background:#7fc8a9;color:#fff;padding:8px;border:0}.icon{width:24px;height:24px;border:0;background:#eee}</style></head>
+<body>
+<div class="top"><a href="/"><img src="/img/logo.png"></a>
+<a href="https://example.org/social"><i class="fa fa-facebook"></i></a>
+<button class="icon" onclick="openSearch()"><svg width="16" height="16"><circle cx="7" cy="7" r="5"/></svg></button></div>
+<h1>Book a visit</h1>
+<p class="note">Clinic opens at 9 am, Monday to Saturday.</p>
+<img src="/img/dr-mehta-children-ward.jpg" width="300" height="200">
+<form action="/book">
+<input type="text" name="patient_name" placeholder="Name">
+<input type="tel" name="mobile">
+<select name="dept"><option>Eye</option><option>Dental</option></select>
+<div onclick="pick('am')">Morning</div>
+<button class="btn">Book now</button>
+</form>
+<h4>Visiting hours</h4>
+<table><tr><td>Day</td><td>Hours</td></tr><tr><td>Monday</td><td>9 to 5</td></tr></table>
+<iframe src="about:blank" width="300" height="100"></iframe>
+<ul><div>Parking is free</div><li>Lift on the left</li></ul>
+<a href="/reports.pdf">Click here</a>
+</body></html>
