@@ -11,6 +11,12 @@ const DRAFT = ['alt', 'aria-label', 'title', 'lang'];
 const sameTry = (i) => [i.hit.key, i.patch.op, i.patch.name, i.patch.value].join(' ');
 const isDraft = (p) => p.op === 'setText' || (p.op === 'setAttr' && DRAFT.includes(p.name));
 const cut = (v, n) => String(v == null ? '' : v).slice(0, n);
+/* What a person can type to clear a rule, using only changes the frame allows. */
+const ANSWERS = { 'image-alt': 'picture', 'input-image-alt': 'alt', 'area-alt': 'alt', 'role-img-alt': 'name', 'svg-img-alt': 'name', 'button-name': 'name', 'input-button-name': 'name',
+  'aria-command-name': 'name', 'aria-input-field-name': 'name', 'aria-toggle-field-name': 'name', 'summary-name': 'name', 'link-name': 'name', label: 'name', 'select-name': 'name',
+  'label-content-name-mismatch': 'name', 'html-has-lang': 'language', 'html-lang-valid': 'language', 'valid-lang': 'language', 'frame-title': 'title', 'heading-order': 'level' };
+const ATTR = { picture: 'alt', alt: 'alt', name: 'aria-label', language: 'lang', title: 'title' };
+const answerOf = (hit) => (hit.idx >= 0 && Object.hasOwn(ANSWERS, hit.rule) ? ANSWERS[hit.rule] : 'none');
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
 export const createEngine = (options) => new Engine(options);
@@ -107,7 +113,7 @@ class Engine extends EventTarget {
     if (first) this.first = this.last = r;
     return r;
   }
-  hand(hit, why, question) { this.handed.set(hit.key, { rule: hit.rule, selector: hit.selector, why: cut(why, 300), question: cut(question || askOf(hit.rule), 300) }); }
+  hand(hit, why, question) { this.handed.set(hit.key, { hit, rule: hit.rule, selector: hit.selector, why: cut(why, 300), question: cut(question || askOf(hit.rule), 300) }); }
   needs() { const open = new Set(this.last.violations.map((v) => v.key)); return this.last.incomplete.length + [...this.handed.keys()].filter((k) => open.has(k)).length; }
   count(round) { this.shown = { round, barriers: this.last.violations.length, needsPerson: this.needs() }; this.emit('count', { ...this.shown }); }
 
@@ -115,9 +121,9 @@ class Engine extends EventTarget {
     for (const v of this.last.violations) if (!this.handed.has(v.key) && !this.seen.has(v.key)) this.hand(v, `${whyOf(v)} No repair was found for it in this run.`);
     if (this.needs() !== this.shown?.needsPerson) this.count(this.shown?.round || 0);
     const open = this.last.violations.filter((v) => this.handed.has(v.key)).map((v) => this.handed.get(v.key));
-    const unsure = this.last.incomplete.map((h) => ({ rule: h.rule, selector: h.selector, why: cut('The checker could not tell: ' + (h.msg || whyOf(h)), 300), question: askOf(h.rule) }));
-    this.persons = [...open, ...unsure].map((p, i) => ({ id: 'p' + (i + 1), ...p }));
-    for (const p of this.persons) this.emit('person', { ...p });
+    const unsure = this.last.incomplete.map((h) => ({ hit: h, unsure: true, rule: h.rule, selector: h.selector, why: cut('The checker could not tell: ' + (h.msg || whyOf(h)), 300), question: askOf(h.rule) }));
+    this.persons = [...open, ...unsure].map((p, i) => ({ id: 'p' + (i + 1), ...p, answer: p.unsure ? 'none' : answerOf(p.hit) }));
+    for (const { hit, unsure: _, ...p } of this.persons) this.emit('person', p);
     const done = { before: this.first.violations.length, after: this.last.violations.length, fixes: this.kept().length, ms: Math.round(this.now()) };
     this.emit('done', done);
     return done;
@@ -313,6 +319,7 @@ class Engine extends EventTarget {
     const r = item.res || {}, was = r.info || {};
     const pub = { id: item.id, state, rule: item.hit.rule, selector: item.hit.selector, box: now?.box || was.box || { x: 0, y: 0, w: 0, h: 0 }, why: cut(why, 400), before: cut(r.before, 2000), after: cut(r.after, 2000),
       role: cut(now?.role || was.role, 60), nameBefore: cut(was.name, 300), nameAfter: cut(now ? now.name : was.name, 300), draft: isDraft(item.patch) && !item.quiet };
+    if (item.answered) pub.human = true;
     this.seen.add(item.hit.key);
     this.fixes.push(Object.assign(item, { pub, approved: false }));
     this.emit('fix', { ...pub });
@@ -459,9 +466,44 @@ class Engine extends EventTarget {
       const mine = res[chain.indexOf(f)];
       Object.assign(f, { patch, human: true });
       f.pub = { ...f.pub, after: cut(mine.after, 2000), nameAfter: cut(now?.name, 300), box: now?.box || f.pub.box };
-      this.last = after;
-      if (after.violations.length !== this.shown.barriers || this.needs() !== this.shown.needsPerson) this.count(this.shown.round);
-      return { ...f.pub };
+      const closed = this.settle(after);
+      return closed.length ? { ...f.pub, closed } : { ...f.pub };
+    });
+  }
+
+  /* A new scan of the repaired copy: drop the questions it has closed and show the new counts. */
+  settle(after) {
+    this.last = after;
+    const open = new Set([...after.violations, ...after.incomplete].map((h) => h.key));
+    const gone = this.persons.filter((p) => !open.has(p.hit.key)).map((p) => p.id);
+    this.persons = this.persons.filter((p) => open.has(p.hit.key));
+    if (after.violations.length !== this.shown.barriers || this.needs() !== this.shown.needsPerson) this.count(this.shown.round);
+    return gone;
+  }
+
+  /* A person answers a handed question. Their words are applied, scanned and kept or undone like any other repair.
+     An empty answer means "only decoration" and is taken for a picture only. */
+  answer(personId, value) {
+    return this.alone(async () => {
+      const p = this.persons.find((x) => x.id === String(personId));
+      if (!p || p.answer === 'none') throw new EngineError('bad_input', 'This question takes no answer, or it is already answered.');
+      const no = (why) => ({ state: 'refused', why: cut(String(why || 'This answer could not be used.').replace(/^The suggested (text|colour)/, 'Your $1'), 400) });
+      const words = cut(value, 500).replace(/\s+/g, ' ').trim();
+      if (!words && p.answer !== 'picture') return no('Type an answer first.');
+      const patch = p.answer === 'level' ? { op: 'setTag', name: '', value: words.toLowerCase() } : { op: 'setAttr', name: ATTR[p.answer], value: words };
+      const [r] = await this.after.call('apply', { fixes: [{ idx: p.hit.idx, patch, pair: -1, human: true }] });
+      if (r?.status !== 'applied') return no(r?.why);
+      const undo = () => this.after.call('undo', { tokens: [r.token] });
+      let after;
+      try { after = await scan(this.after, this.info.elements, 15000); }
+      catch { await undo(); return no('The page could not be checked again, so nothing was changed.'); }
+      const v = decide(this.last, after, [p.hit.key]);
+      if (!v.keep) { await undo(); return no(v.why); }
+      const [now] = await this.after.call('info', { idx: [p.hit.idx] });
+      const did = !words ? 'A person said this picture is only decoration.' : p.answer === 'level' ? 'A person chose the heading level.' : p.answer === 'language' ? 'A person gave the language code.' : 'A person gave the words.';
+      const item = { id: String(++this.ids), hit: p.hit, idx: p.hit.idx, pair: -1, human: true, quiet: true, answered: true, patch, res: r };
+      this.publish(item, 'applied', `${whyOf(p.hit)} ${did}`, now);
+      return { ...item.pub, closed: this.settle(after) };
     });
   }
 
