@@ -160,6 +160,7 @@ pre{font:.875rem/1.55 JetBrains,monospace;margin:.4rem 0 0;padding:.8rem;backgro
 .plainwhere{font-family:inherit;font-size:.9375rem}
 #back{justify-self:start}
 #exported:empty{display:none}
+#byhand ul{margin:.4rem 0 0;padding-left:1.2rem}#byhand code{display:block;overflow-wrap:anywhere;white-space:pre-wrap}
 
 /* evidence */
 #measured,#limits{border-top:1px solid var(--line);padding:3rem 0;display:grid;gap:1.25rem;grid-template-columns:minmax(0,1fr)}

@@ -346,7 +346,6 @@ function onPerson(p) {
   const same = S.people.filter(x => x.question === p.question && x.why === p.why).length;
   if (same === 1) { trace("fix", "ask", "ask", `For a person: ${p.question}`, p.why); p.row = $("#trace").lastElementChild; }
   else { p.row = S.people.find(x => x.question === p.question && x.why === p.why).row; let n = p.row.querySelector(".places"); if (!n) { n = h("small", { class: "places" }); p.row.querySelector("small").after(n); } n.textContent = `${same} places on the page`; }
-  mark($("#marksb"), "p" + p.id, p.box, "for a person", "ask"); mark($("#marksa"), "p" + p.id, p.box, "for a person", "ask");
 }
 function onDone(d) {
   if (S.ended) return;
@@ -482,7 +481,7 @@ function askItem(p) {
   };
   const form = h("form", { class: "edit answer", novalidate: true, onsubmit: e => { e.preventDefault(); const t = input.value.trim(); if (!t) return wrong(p.answer === "picture" ? "Write a description, or press It is decoration." : "Type an answer first."); reply(t); } },
     h("label", { for: id }, ASK[p.answer] || "Your answer"), input, err,
-    draft && p.answer !== "level" ? h("p", { class: "suggest" }, `Suggestion from the model, not used: "${draft}" `, h("button", { type: "button", class: "link", onclick: () => { input.value = draft; input.focus(); } }, "Put it in the box")) : null,
+    draft && p.answer !== "level" ? h("p", { class: "suggest" }, `Suggestion, not used: "${draft}" `, h("button", { type: "button", class: "link", onclick: () => { input.value = draft; input.focus(); } }, "Put it in the box")) : null,
     h("div", { class: "acts" }, h("button", { class: "main", "aria-describedby": `${id}h ${id}s` }, "Use and approve"),
       p.answer === "picture" ? h("button", { type: "button", "aria-describedby": `${id}h ${id}s`, onclick: () => reply("") }, "It is decoration") : null));
   return h("div", { class: "item", "data-q": p.id }, h("div", null, h("h4", { id: `${id}h` }, icon("ask", "ask"), p.question), h("p", { class: "where", id: `${id}s` }, p.selector), h("p", null, p.why)),
@@ -526,6 +525,9 @@ function tools(f) {
     f.box ? h("button", { type: "button", class: "link", onclick: e => showOnPage(f, e.currentTarget) }, "Show it on the page") : null];
 }
 function showOnPage(f, from, key = f.rule + f.selector) {
+  // A page can have hundreds of questions, so only the one asked about is drawn.
+  document.querySelectorAll(".mark.ask").forEach(m => m.remove());
+  if (f.question) for (const id of ["#marksb", "#marksa"]) mark($(id), key, f.box, "for a person", "ask");
   document.querySelectorAll(".mark").forEach(m => m.classList.toggle("lit", m.dataset.key === key));
   goTo(f.box, true); $(".show").scrollIntoView({ block: "start" }); $("#scroll").focus({ preventScroll: true });
   $("#back")?.remove();
@@ -545,11 +547,12 @@ function wordItem(f) {
     h("div", { class: "grouphead" }, h("span", null, value || "Decorative, skipped"), h("button", { type: "button", class: "link", "aria-label": `Change ${what.toLowerCase()}: ${value || "decorative"}`, onclick: () => { S.ok.delete(f.id); send(f, false); redo(f); $("#" + CSS.escape(fid)).focus(); } }, "Change")));
   const input = h("input", { type: "text", id: fid, value, "aria-describedby": fid + "e", spellcheck: isLang(f) ? "false" : "true" }), err = h("p", { class: "bad", id: fid + "e", role: "alert" });
   const settle = async (ok, text) => {
-    const buttons = form.querySelectorAll("button");
+    const run = S, buttons = form.querySelectorAll("button");
     if (form.dataset.busy) return;
     if (ok && text !== value) {
       form.dataset.busy = "1"; err.textContent = ""; buttons.forEach(b => b.setAttribute("aria-disabled", "true")); say("Checking your words on the page.");
       let r; try { r = await engine.editFix(f.id, text); } catch (e) { r = { state: "refused", why: e?.message }; }
+      if (run !== S) return;
       delete form.dataset.busy; buttons.forEach(b => b.removeAttribute("aria-disabled"));
       if (!r || (r.state && r.state !== "applied")) { err.textContent = `Not used: ${r?.why || "these words did not pass the check."}`; if (here(form)) input.focus(); return; }
       const { closed, ...changed } = r;
@@ -585,6 +588,10 @@ function save(name, text, type) {
   const a = h("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
+const byHand = x => {
+  const why = String(x.why || "").replace(/^place by hand(: )?/, "") || "The place for it was not found in the source, often because the tag is left out there.";
+  return h("li", null, `${rule(x.rule)[1]}: ${why[0].toUpperCase()}${why.slice(1)}`, h("code", null, x.after || x.selector));
+};
 const locked = e => e.currentTarget.getAttribute("aria-disabled") === "true" && (say($("#why").textContent), true);
 $("#patch").addEventListener("click", async e => {
   if (locked(e)) return;
@@ -592,12 +599,17 @@ $("#patch").addEventListener("click", async e => {
   btn.setAttribute("aria-disabled", "true"); $("#why").textContent = "Checking the approved repairs once more.";
   try {
     const p = await engine.exportPatch(); if (run !== S) return;
-    save("kerbramp.patch", p.unifiedText, "text/x-diff"); totals();
+    // An approved repair whose tag is not written in the source cannot be a line in the patch. Say so.
+    const hand = p.json?.byHand || [], some = !!p.unifiedText.trim(), title = some ? "Patch downloaded" : "No patch: every approved repair has to be placed by hand";
+    if (some) save("kerbramp.patch", p.unifiedText, "text/x-diff");
+    totals();
+    const missing = hand.length ? `${many(hand.length, "approved repair")} ${hand.length === 1 ? "is" : "are"} not in the patch and must be placed by hand.` : "";
     const line = p.check ? `Checked again with only your approved repairs: ${p.check.before} automatic checks failed before, ${p.check.after} after.` : "The approved repairs were not checked again.";
     const pre = h("pre", { tabindex: 0, "aria-label": "Patch" }); 
     for (const l of p.unifiedText.split("\n")) pre.append(h("span", { class: /^\+(?!\+\+)/.test(l) ? "add" : /^-(?!--)/.test(l) ? "del" : "" }, l + "\n"));
-    out.replaceChildren(h("p", { class: "strong" }, "Patch downloaded"), h("p", null, `${line} ${axe} A person still needs to test.`), h("p", null, "Apply it to your own source, not to the live site."), pre);
-    say(`Patch downloaded. ${line}`);
+    out.replaceChildren(h("p", { class: "strong" }, title), missing ? h("div", { class: "notice", id: "byhand" }, h("p", { class: "strong" }, missing), h("ul", null, hand.map(byHand))) : "",
+      h("p", null, `${line} ${axe} A person still needs to test.`), ...(some ? [h("p", null, "Apply it to your own source, not to the live site."), pre] : []));
+    say(`${title}. ${missing} ${line}`);
   } catch { totals(); out.replaceChildren(h("p", { class: "notice" }, "The patch could not be made. Your choices are kept. Try the download again.")); say("The patch could not be made."); }
 });
 $("#report").addEventListener("click", async e => {

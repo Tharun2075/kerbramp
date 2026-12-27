@@ -136,3 +136,26 @@ test("Show it on the page lights the place of that question, and Back returns to
     await p.context().close();
   }
 });
+
+test("a page with hundreds of questions stays usable: only the place asked about is drawn", async () => {
+  const many = '<!doctype html><html lang="en"><head><title>T</title><style>p{background:linear-gradient(#fff,#ccc);color:#777}</style></head><body><h1>Shop</h1>' + Array.from({ length: 300 }, (_, i) => `<p>Offer number ${i}</p>`).join("") + "</body></html>";
+  const p = await k.open({ view: wide });
+  await p.evaluate(() => { window.longest = 0; new PerformanceObserver(l => { for (const e of l.getEntries()) window.longest = Math.max(window.longest, e.duration); }).observe({ entryTypes: ["longtask"] }); });
+  await p.click("#swap"); await p.fill("#html", many); await p.click("#gohtml"); await ended(p, 120000); await p.waitForTimeout(500);
+  assert.ok(await p.evaluate(() => document.querySelectorAll("#people .item, #people li").length) > 0, "there are questions");
+  assert.equal(await p.locator(".mark.ask").count(), 0);
+  const longest = await p.evaluate(() => window.longest); assert.ok(longest < 1000, `longest freeze ${longest} ms`);
+});
+
+test("an approved answer that cannot be a line in the patch is named, not dropped in silence", async () => {
+  const p = await paste(phone, '<h1>Shop</h1><p>Hello there.</p><img src="/a.png" width="200" height="100">');
+  for (const [box, words] of [["#people input.code", "en"], ["#people input:not(.code)", "A red door"]]) {
+    const n = await open(p); await p.locator(box).first().fill(words); await p.keyboard.press("Enter");
+    await p.waitForFunction(m => document.querySelectorAll("#people [data-q]").length < m, n); await p.waitForTimeout(700);
+  }
+  await toEnd(p); const [d] = await Promise.all([p.waitForEvent("download"), p.click("#patch")]), text = await readFile(await d.path(), "utf8");
+  assert.ok(text.includes("A red door") && !text.includes('lang="en"'));
+  await hears(p, /1 approved repair is not in the patch and must be placed by hand/);
+  assert.match(await p.innerText("#byhand"), /1 approved repair is not in the patch[\s\S]*en/); await clean(p); assert.ok(await narrow(p) <= 0);
+  await p.screenshot({ path: process.env.SHOT || "/dev/null", type: "png", fullPage: true }).catch(() => {});
+});
