@@ -263,7 +263,7 @@ const cell = v => v == null ? "not measured" : String(v);
 /* ---------- a run ---------- */
 let engine = null, lastInput = null, clock = 0, started = 0, doing = "";
 async function start(input) {
-  engine?.cancel?.(); clearInterval(clock);
+  engine?.cancel?.(); clearInterval(clock); hush();
   lastInput = input; S = fresh(); slideTouched = followStopped = false;
   const run = S;
   for (const id of ["#before", "#afterframe", "#marksb", "#marksa", "#trace", "#notes", "#offer", "#after", "#lists", "#exported"]) $(id).replaceChildren();
@@ -394,15 +394,25 @@ function told(f, after) {
 }
 const voice = window.speechSynthesis;
 let speaking = null;
-function hush() { voice?.cancel(); if (speaking) speaking.textContent = "Hear before and after"; speaking = null; }
-function speak(f, btn) {
+function hush() { voice?.cancel(); if (speaking) speaking.textContent = speaking.dataset.rest || "Hear before and after"; speaking = null; }
+// side: "before" or "after" for one of the two, nothing for both.
+function speak(f, btn, side) {
   const mine = speaking === btn; hush();
   if (mine) return;
   speaking = btn; btn.textContent = "Stop reading";
-  const parts = [`Before. ${told(f, false)}.`, `After. ${told(f, true)}.`].map(t => { const u = new SpeechSynthesisUtterance(t); u.lang = "en"; return u; });
-  parts[1].onend = parts[1].onerror = () => { if (speaking === btn) hush(); };
+  const texts = side ? [`${told(f, side === "after")}.`] : [`Before. ${told(f, false)}.`, `After. ${told(f, true)}.`];
+  const parts = texts.map(t => { const u = new SpeechSynthesisUtterance(t); u.lang = "en"; return u; });
+  const last = parts.at(-1); last.onend = last.onerror = () => { if (speaking === btn) hush(); };
   parts.forEach(u => voice.speak(u));
 }
+
+/* The empty box in the drawn page. The words always show; the buttons only where the browser has a voice. */
+const BOX = { rule: "label", role: "textbox", nameBefore: "", nameAfter: "Phone number" };
+$("#hearb").textContent = told(BOX, false); $("#heara").textContent = told(BOX, true);
+const hearButtons = [...document.querySelectorAll("[data-hear]")];
+for (const b of hearButtons) { b.dataset.rest = b.textContent; b.addEventListener("click", () => speak(BOX, b, b.dataset.hear)); }
+const voices = () => { const none = !voice?.getVoices().length; hearButtons.forEach(b => { b.hidden = none; }); };
+voices(); voice?.addEventListener?.("voiceschanged", voices); // some browsers load their voices late
 
 /* ---------- the approval list ---------- */
 const kept = draft => [...S.fixes.values()].filter(f => f.state === "applied" && !!f.draft === draft && !f.human);

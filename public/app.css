@@ -43,6 +43,14 @@ input[type=checkbox]{width:1.4rem;height:1.4rem;margin:0;flex:none}
 .show{grid-column:2;grid-row:1/3}.fine{display:grid;gap:.5rem}
 .lead{display:grid;gap:1.15rem}
 .line{font-size:1.18rem;color:var(--muted);max-width:40ch}
+.line strong{color:var(--ink)}
+.begin{display:grid;gap:.45rem;justify-items:start}
+.begin button{min-height:60px;padding:.8rem 1.6rem;font-size:1.3rem}
+.aloud{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem 1.5rem}
+.aloud>p{grid-column:1/-1;max-width:none;font-weight:700}
+.aloud>div{display:flex;flex-wrap:wrap;gap:.4rem .9rem;align-items:center;justify-content:space-between}
+.aloud span{display:block;font-size:.9375rem;color:var(--muted)}
+.aloud q{font-weight:700}#hearb{color:var(--error)}#heara{color:var(--success)}
 form{display:grid;gap:.9rem}
 .field{display:flex;gap:.5rem;margin-top:.35rem}
 .field input{min-height:52px;font-size:1.125rem}
@@ -50,7 +58,7 @@ form{display:grid;gap:.9rem}
 #byhtml{display:grid;gap:.5rem}
 #byhtml button{justify-self:start}
 .samples{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:.5rem}
-.samples legend{padding:0;margin-bottom:.4rem}
+.samples legend{padding:0;margin-bottom:.4rem}.samples .note{flex-basis:100%}
 .note{font-size:.9375rem;color:var(--muted);max-width:52ch}
 .show{display:grid;gap:.8rem;min-width:0}
 .tally{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1.5rem;align-items:end}
@@ -95,7 +103,7 @@ form{display:grid;gap:.9rem}
 .caption{font-size:.9375rem;color:var(--muted);max-width:none}
 
 /* while it runs */
-[data-state=running] :is(.line,.samples,#swap,.fine),[data-state=done] :is(.line,.samples,#swap,.fine){display:none}
+[data-state=running] :is(.line,.begin,.aloud,.samples,#swap,.fine),[data-state=done] :is(.line,.begin,.aloud,.samples,#swap,.fine){display:none}
 [data-state=running] h1,[data-state=done] h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #run{display:grid;gap:.9rem}
 #run h2{font-size:1.45rem}

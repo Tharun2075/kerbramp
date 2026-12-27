@@ -23,13 +23,17 @@
   <section class="work" id="work" aria-labelledby="title" tabindex="-1">
     <div class="lead">
       <h1 id="title">Watch an agent repair what locks out a blind reader</h1>
-      <p class="line">Give it any public page. The barrier count falls on the real page, and you approve every change.</p>
+      <p class="line"><strong>Could a blind classmate use your college's page?</strong> See what can stop them, watch the agent repair a copy, and approve every change.</p>
+      <div class="begin">
+        <button type="button" class="main" data-sample="1" aria-describedby="beginnote">Watch it repair a page</button>
+        <p class="note" id="beginnote">One press, no sign-in. It repairs a clinic page we made up.</p>
+      </div>
       <form id="ask" novalidate>
         <div id="byurl">
           <label for="u">Web page address</label>
           <div class="field">
             <input id="u" type="text" inputmode="url" autocomplete="url" autocapitalize="none" spellcheck="false" placeholder="example.org" aria-describedby="public own">
-            <button class="main" id="go">Repair this page</button>
+            <button id="go">Repair this page</button>
           </div>
         </div>
         <div id="byhtml" hidden>
@@ -39,10 +43,10 @@
         </div>
         <button type="button" class="stop" id="stop" hidden>Stop this run</button>
         <fieldset class="samples">
-          <legend>Or press a sample</legend>
-          <button type="button" data-sample="1">Clinic page</button>
+          <legend>More samples</legend>
           <button type="button" data-sample="2">Shop page</button>
-          <button type="button" data-sample="3">Demo sample: a repair goes wrong</button>
+          <button type="button" data-sample="3" aria-describedby="planted">Watch it catch its own mistake</button>
+          <p class="note" id="planted">For the mistake, we planted one wrong answer on purpose. The agent tests it and undoes it.</p>
         </fieldset>
         <button type="button" class="link" id="swap" aria-expanded="false" aria-controls="byhtml">Paste HTML instead</button>
       </form>
@@ -62,6 +66,11 @@
           <p id="bigtext"></p>
         </div>
         <svg id="ramp" viewBox="0 0 320 96" preserveAspectRatio="none" aria-hidden="true"><path class="fill"/><path class="edge"/></svg>
+      </div>
+      <div class="aloud" id="hear" role="group" aria-labelledby="heartitle">
+        <p id="heartitle">What a screen reader is told at the empty box in this picture</p>
+        <div><p><span>Before</span> <q id="hearb"></q></p><button type="button" data-hear="before" aria-describedby="hearb" hidden>Hear it before</button></div>
+        <div><p><span>After</span> <q id="heara"></q></p><button type="button" data-hear="after" aria-describedby="heara" hidden>Hear it after</button></div>
       </div>
       <div class="stage" id="stage">
         <div class="scroll" id="scroll" tabindex="0" role="region" aria-label="The page, before and after repair">

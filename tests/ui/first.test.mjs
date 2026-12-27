@@ -9,7 +9,7 @@ after(() => Promise.all([k.close(), full.close()]));
 
 test("U1 a sample run by keyboard, focus visible, counts announced", async () => {
   const p = await k.open();
-  assert.ok(await tabTo(p, "#u") < 6, "the address box comes early"); await tabTo(p, "[data-sample='1']");
+  assert.ok(await tabTo(p, "[data-sample='1']") < 6, "the main button comes first"); assert.equal(await tabTo(p, "#u"), 1, "then the address box"); await p.focus("[data-sample='1']");
   await p.keyboard.press("Enter"); await ended(p);
   const said = (await p.evaluate(() => window.said)).join(" | ");
   assert.match(said, /10 automatic checks fail/); assert.match(said, /6 automatic checks fail, down from 10/); assert.match(said, /Finished\. 7 of 10 automatic checks cleared/);
@@ -30,8 +30,29 @@ test("U5 the promises are on the page, the forbidden claims are not", async () =
     assert.ok(text.includes(s), `missing: ${s}`);
   assert.match(text, /18/); assert.match(text, /public (web )?pages/i);
   assert.ok(await p.locator('a[href^="https://github.com/dequelabs/axe-core"]').count());
-  assert.match(await p.textContent("[data-sample='3']"), /demo sample/i);
+  assert.match(await p.textContent("[data-sample='3']"), /catch its own mistake/i); assert.match(await p.textContent("#planted"), /planted one wrong answer on purpose/);
   await run(p); assert.doesNotMatch(await p.evaluate(() => document.body.innerText), /100%|certified|compliant|score|fixed for people/i);
+});
+test("the first screen: one main button, the student question, the planted mistake, in view on both sizes", async () => {
+  for (const view of [wide, phone]) {
+    const p = await k.open({ view }), main = p.locator(".lead button.main:visible"); assert.equal(await main.count(), 1); assert.equal(await main.innerText(), "Watch it repair a page");
+    const b = await main.boundingBox(); assert.ok(b.y + b.height <= view.height && b.height >= 44);
+    assert.match(await p.innerText("#title"), /^Watch an agent repair what locks out a blind reader$/); assert.match(await p.innerText(".line"), /blind classmate use your college's page\?/);
+    await main.click(); await ended(p); assert.deepEqual(await p.evaluate(() => window.fakeInput), { sample: 1 }); assert.equal(await p.isVisible(".begin"), false); assert.equal(await p.isVisible("#hear"), false);
+  }
+});
+test("Hear it: silent until pressed, one side at a time, stops, and hides where there is no voice", async () => {
+  const init = () => { window.spoken = []; window.stops = 0; SpeechSynthesis.prototype.getVoices = () => window.none ? [] : [{ lang: "en" }]; SpeechSynthesis.prototype.speak = u => { window.spoken.push(u.text); window.last = u; }; SpeechSynthesis.prototype.cancel = () => { window.stops++; }; };
+  const p = await k.open({ init }), spoken = () => p.evaluate(() => window.spoken), one = "[data-hear=before]", two = "[data-hear=after]";
+  assert.deepEqual(await spoken(), []); assert.match(await p.innerText("#hear"), /text field, no name[\s\S]*text field: Phone number/);
+  await tabTo(p, one); await p.keyboard.press("Enter"); assert.deepEqual(await spoken(), ["text field, no name."]); assert.equal(await p.innerText(one), "Stop reading");
+  await tabTo(p, two); await p.keyboard.press("Enter"); assert.deepEqual(await spoken(), ["text field, no name.", "text field: Phone number."]); assert.equal(await p.innerText(one), "Hear it before"); assert.equal(await p.innerText(two), "Stop reading");
+  await p.evaluate(() => window.last.onend()); assert.equal(await p.innerText(two), "Hear it after");
+  await p.keyboard.press("Enter"); const n = await p.evaluate(() => window.stops); await run(p); assert.ok(await p.evaluate(() => window.stops) > n, "a run stops the voice"); assert.deepEqual(p.problems, []);
+  const q = await k.open({ init: () => { SpeechSynthesis.prototype.getVoices = () => window.late ? [{ lang: "en" }] : []; } });
+  assert.equal(await q.locator("[data-hear]:visible").count(), 0); assert.match(await q.innerText("#hear"), /text field, no name/);
+  await q.evaluate(() => { window.late = true; speechSynthesis.dispatchEvent(new Event("voiceschanged")); }); assert.equal(await q.locator("[data-hear]:visible").count(), 2, "voices that load late");
+  const none = await k.open({ init: () => Object.defineProperty(window, "speechSynthesis", { value: undefined }) }); assert.equal(await none.locator("[data-hear]:visible").count(), 0); assert.deepEqual(none.problems, []);
 });
 test("U6 reduced motion: the count and the slider jump, nothing animates", async () => {
   const p = await k.open({ still: true, init: () => { window.slid = new Set(); const f = () => { const s = document.querySelector("#slide"); if (s) window.slid.add(s.value); requestAnimationFrame(f); }; f(); } });
