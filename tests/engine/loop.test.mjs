@@ -105,7 +105,7 @@ test('E4 words that only silence the checker go to a person, never counted', asy
       assert.deepEqual(done(r.done), bare, value);
       assert.equal(r.fixes.filter((f) => f.state === 'applied').length, 0);
       assert.equal(r.persons.length, 1, value); assert.ok(r.persons[0].why && r.persons[0].question);
-      assert.deepEqual(Object.keys(r.persons[0]).filter((k) => !['t', 'at'].includes(k)).sort(), ['id', 'question', 'rule', 'selector', 'why']);
+      assert.deepEqual(Object.keys(r.persons[0]).filter((k) => !['t', 'at'].includes(k)).sort(), ['answer', 'id', 'question', 'rule', 'selector', 'why']);
       assert.equal(r.counts.at(-1).needsPerson, 1);
     };
     for (const v of ['image', 'Image ', '', 'bridge-01.jpg', 'bridge-01', 'BRIDGE-01.JPG', 'picture']) await one('https://n.test/', 'alt', v);
