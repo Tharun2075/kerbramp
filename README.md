@@ -2,10 +2,28 @@
 
 **An AI agent that finds what locks disabled people out of a web page, writes the repair, tests it, and hands you a patch to approve.**
 
+Could a blind classmate use your college's page?
+
+![The same clinic page twice. Before: red boxes mark a picture with no description, pale text, a skipped heading level, a field with no label and a button with no name. After: green boxes show the repairs that were kept.](docs/before-after.png)
+
+*A real run on a clinic page we made up: 7 automatic checks failed before, 0 after. The AI's words were saved from an earlier run; every repair was tested in this one. A person still needs to test the page.*
+
+### Why this is not a checker or an auto-fixer
+
+| | A checker alone | A fixer that does not test | Kerbramp |
+|---|---|---|---|
+| **Who writes the repair?** | You do | The tool | Fixed rules and an AI model. You approve each one. |
+| **Is the repair tested?** | There is no repair | No | Yes. It goes on a copy of the page, and the copy is scanned again. |
+| **What if a repair makes a new barrier?** | Nobody has tried one | It stays in | It is undone, and the agent tries again. |
+| **What do you get?** | A list | Changes nobody has checked | A patch for your own source, with only the repairs you approved. |
+
+We counted it on [8 real pages](#results), and the results show where it did little or nothing too.
+
 ## Judges: open these in 2 minutes
 
 - **Live link:** https://kerbramp.pages.dev (no sign-in)
-- **One sample page:** open the live link and press **Clinic page**
+- **One sample page:** open the live link and press **Watch it repair a page**
+- **See it undo a repair:** press **Watch it catch its own mistake** (we planted that wrong answer on purpose)
 - **Demo video:** https://drive.google.com/file/d/1VRtRPfFaDT5allEL5htnLCbKsuzk0xPE/view
 - **Slides:** [AI Agent Hackathon 2026 - tharunreddy2075.pptx](https://github.com/Tharun2075/kerbramp/blob/main/AI%20Agent%20Hackathon%202026%20-%20tharunreddy2075.pptx)
 
@@ -106,7 +124,7 @@ The scorer was one AI model, not a panel of people. Each page has few names here
 
 **Our own page:** we ran the same checker on Kerbramp itself, with its standard rules, best-practice ones included: start, result, review, export and error screens, at 1440 and 390 pixels wide, light and dark. It found 0 problems on 20 screens. For some text it could not decide the contrast by itself. The before and after pictures of the visitor's page are left out, because they are broken on purpose.
 
-**Our own tests:** 231 run, 230 passed, 1 not run (it needs live page addresses).
+**Our own tests:** 239 run, 238 passed, 1 not run (it needs live page addresses).
 
 ## AI tools used
 
