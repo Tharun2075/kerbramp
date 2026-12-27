@@ -119,3 +119,52 @@ test('a heading level is chosen, a contrast question takes no answer', async () 
     assert.equal((await counts(g)).barriers, 1);
   } finally { await g.close(); }
 });
+
+test('an answer nobody can read is refused, and so is an edit; real words of any script are taken', async () => {
+  const g = await rig({ fix: none });
+  try {
+    await g.run({ html: PAGE });
+    const before = await copy(g), pic = await ask(g, '#pic'), go = await ask(g, '#go');
+    for (const v of ['\u200b', '\u200b\u200d\u2060', '\ufeff', '\u00ad', '\u202e\u202c', '\u3164', '\u2800', ' \u200b ', '  ', '...', '\u200bbutton\u200b']) for (const id of [go, pic]) {
+      const out = await give(g, id, v);
+      assert.equal(out.state, 'refused', `${id} ${escape(v)} ${JSON.stringify(out)}`);
+      assert.ok(out.why.length > 8 && !/suggested/.test(out.why), out.why);
+    }
+    assert.equal(await copy(g), before);
+    const made = await give(g, go, '\u0916\u094b\u091c\u0947\u0902'); /* "search" in Hindi */
+    assert.equal(made.state, 'applied', made.why);
+    for (const v of ['\u200b', '\u3164', '...']) {
+      const out = await g.page.evaluate(([id, v]) => e.editFix(id, v), [made.id, v]);
+      assert.equal(out.state, 'refused', escape(v)); assert.match(out.why, /^Your text/);
+    }
+    assert.equal((await give(g, pic, '\u2764')).state, 'applied', 'a symbol is read out');
+    const picture = await g.page.evaluate(() => ev.length && e.fixes.at(-1).pub.id);
+    assert.equal((await g.page.evaluate(([id, v]) => e.editFix(id, v), [picture, '\u200b'])).state, 'refused');
+    assert.equal((await g.page.evaluate(([id, v]) => e.editFix(id, v), [picture, ''])).state, 'applied', 'decoration still works');
+  } finally { await g.close(); }
+});
+
+test('invisible words from the model go to a person', async () => {
+  const g = await rig({ words: { 'button-name': { op: 'setAttr', name: 'aria-label', value: '\u200b\u200b' } } });
+  try {
+    const r = await g.run({ html: '<!doctype html><html lang="en"><head><title>T</title></head><body><h1>Clinic</h1><p>Some words.</p><button id="go"><svg width="20" height="20"><circle cx="9" cy="9" r="8"></circle></svg></button></body></html>' });
+    assert.equal(r.done.after, 1); assert.equal(r.persons.length, 1); assert.equal(r.persons[0].answer, 'name');
+  } finally { await g.close(); }
+});
+
+test('a wrong language code is named as unknown, and an edited answer is called your text', async () => {
+  const g = await rig({ fix: none });
+  try {
+    await g.run({ html: PAGE });
+    const id = await ask(g, 'html', 'html-has-lang'), before = await copy(g);
+    for (const v of ['qq', 'xx-IN', 'english', 'e']) {
+      const out = await give(g, id, v);
+      assert.equal(out.state, 'refused'); assert.match(out.why, new RegExp(`"${v}" is not a known language code.*\\ben\\b.*\\bhi\\b`));
+    }
+    assert.equal(await copy(g), before);
+    const lang = await give(g, id, 'hi'); assert.equal(lang.state, 'applied', lang.why);
+    assert.match((await g.page.evaluate((id) => e.editFix(id, 'qq'), lang.id)).why, /"qq" is not a known language code/);
+    const made = await give(g, await ask(g, '#go'), 'Send');
+    assert.match((await g.page.evaluate((id) => e.editFix(id, 'button'), made.id)).why, /^Your text "button"/);
+  } finally { await g.close(); }
+});

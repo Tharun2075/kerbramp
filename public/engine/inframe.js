@@ -340,11 +340,15 @@
     var t = squash(home.innerText);
     return /[\p{L}]{2}/u.test(t) && !GENERIC.test(t) ? t : '';
   }
+  /* What nobody can see or hear: joiners, direction marks, fillers and the blank braille cell. */
+  var UNSEEN = /[\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/gu;
   /* Is this wording only there to silence the checker? */
   function empty(el, name, v, human) {
     var t = squash(v), low = t.toLowerCase();
     if (!t) return name === 'alt' && (human || beside(el)) ? '' : 'The suggested text is empty.';
-    if (GENERIC.test(t)) return 'The suggested text "' + t.slice(0, 40) + '" says nothing about this element.';
+    var plain = squash(t.replace(UNSEEN, ''));
+    if (!/[\p{L}\p{N}\p{S}]/u.test(plain)) return 'The suggested text has no letter, digit or symbol that can be read out.';
+    if (GENERIC.test(plain)) return 'The suggested text "' + plain.slice(0, 40) + '" says nothing about this element.';
     var file = '';
     try { file = decodeURIComponent((getA(el, 'src') || '').split(/[?#]/)[0].split('/').pop()).toLowerCase(); } catch (x) { file = ''; }
     if (/\.(jpe?g|png|gif|webp|svg|avif|bmp)$/i.test(t) || (file && !/^data:/.test(getA(el, 'src')) && (low === file || low === file.replace(/\.[a-z0-9]+$/, '')))) return 'The suggested text is only the file name.';

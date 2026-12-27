@@ -3,13 +3,14 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
-import { kit, ended, tabTo, toEnd, wide } from "./kit.mjs";
+import { kit, ended, phone, tabTo, toEnd, wide } from "./kit.mjs";
 const axe = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 let k; before(async () => { k = await kit(undefined, { real: true }); }); after(() => k.close());
 
-async function paste(view) {
+const PAGE = await readFile(new URL("../fixtures/answer-page.html", import.meta.url), "utf8");
+async function paste(view, html = PAGE) {
   const p = await k.open({ view });
-  await p.click("#swap"); await p.fill("#html", await readFile(new URL("../fixtures/answer-page.html", import.meta.url), "utf8")); await p.click("#gohtml"); await ended(p, 120000);
+  await p.click("#swap"); await p.fill("#html", html); await p.click("#gohtml"); await ended(p, 120000);
   return p;
 }
 const open = p => p.locator("#people [data-q]").count();
@@ -67,4 +68,55 @@ test("at 360 px: answer everything, only what no words can fix is left, and the 
   await toEnd(p); const [d] = await Promise.all([p.waitForEvent("download"), p.click("#patch")]), text = await readFile(await d.path(), "utf8");
   for (const words of ["Department", "Mobile number", 'lang="en"']) assert.ok(text.includes(words), words);
   assert.deepEqual(p.problems.filter(x => !/status of 404/.test(x)), []);
+});
+
+const PICTURES = '<!doctype html><html lang="en"><head><title>T</title></head><body><h1>Shop</h1><p>Words to read here.</p>' + [1, 2, 3, 4].map(i => `<p><img src="/pic${i}.png" width="200" height="100"></p>`).join("") + "</body></html>";
+test("a double tap answers one question only, whatever the gap, and the next real tap counts", async () => {
+  for (const [view, gaps] of [[phone, [0, 60, 120, 200, 300]], [wide, [120, 300]]]) for (const gap of gaps) {
+    const p = await paste(view, PICTURES), b = p.getByRole("button", { name: "It is decoration" }).first();
+    await b.evaluate(e => e.scrollIntoView({ block: "center" })); const r = await b.boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+    await p.mouse.click(x, y); await p.waitForTimeout(gap); await p.mouse.click(x, y); await p.waitForTimeout(1000);
+    assert.equal(await open(p), 3, `gap ${gap} at ${view.width}`);
+    assert.deepEqual((await p.locator("#people .bad").allTextContents()).filter(Boolean), [], `gap ${gap}`);
+    assert.equal(await p.locator("#given .item").count(), 1);
+    await b.click(); await p.waitForFunction(() => document.querySelectorAll("#people [data-q]").length === 2);
+    await p.context().close();
+  }
+});
+test("a key held down answers one question only, also when the next box is filled", async () => {
+  const p = await paste(wide, PICTURES), boxes = p.locator("#people [data-q] input[type=text]");
+  for (const [i, words] of ["A red door", "A blue door", "A green door"].entries()) await boxes.nth(i).fill(words);
+  await boxes.nth(0).focus(); for (let i = 0; i < 40; i++) { await p.keyboard.down("Enter"); await p.waitForTimeout(40); } await p.keyboard.up("Enter");
+  assert.equal(await open(p), 3); assert.equal(await boxes.nth(0).inputValue(), "A blue door");
+});
+// The engine answers when the test says so: hold() before, let go with free().
+const hold = p => p.evaluate(async () => {
+  const { createEngine } = await import("/engine/loop.js"), E = createEngine({}).constructor.prototype;
+  for (const name of ["answer", "editFix"]) { const real = E[name]; E[name] = async function (...a) { await new Promise(ok => { window.free = ok; }); return real.apply(this, a); }; }
+});
+test("typing in another box is never disturbed: not by a kept answer, a refused one or an edit", async () => {
+  const p = await paste(wide); await hold(p);
+  const boxes = p.locator("#people [data-q] input[type=text]:not(.code)"), other = p.locator(`#${await boxes.nth(3).getAttribute("id")}`), first = p.locator(`#${await boxes.nth(0).getAttribute("id")}`);
+  const typeAround = async (a, b, done) => { await other.focus(); await p.keyboard.type(a); await p.evaluate(() => window.free()); await done(); await p.waitForTimeout(150); await p.keyboard.type(b); };
+  await first.fill("image"); await first.press("Enter");
+  await typeAround("Our so", "cial ", () => p.waitForFunction(() => [...document.querySelectorAll("#people .bad")].some(x => x.textContent.startsWith("Not used:"))));
+  assert.equal(await other.inputValue(), "Our social ");
+  const n = await open(p); await first.fill("Home"); await first.press("Enter");
+  await typeAround("page ", "on ", () => p.waitForFunction(n => document.querySelectorAll("#people [data-q]").length < n, n));
+  assert.equal(await other.inputValue(), "Our social page on ");
+  await p.waitForTimeout(800);
+  await p.locator("#given .item button").click(); const edit = p.locator("#given input[type=text]"); await edit.fill("Home page"); await edit.press("Enter");
+  await typeAround("the ", "web", () => p.waitForSelector("#given .item.closed"));
+  assert.equal(await other.inputValue(), "Our social page on the web");
+  assert.deepEqual((await p.locator("#people input").evaluateAll(l => l.map(x => x.value).filter(Boolean))), ["Our social page on the web"]);
+});
+test("a very long word stays inside a 390 px screen", async () => {
+  const p = await paste(phone);
+  for (const word of ["Donaudampfschifffahrtsgesellschaftskapitaen", "W".repeat(500)]) {
+    const n = await open(p); await p.locator("#people [data-q] input[type=text]:not(.code)").first().fill(word); await p.keyboard.press("Enter");
+    await p.waitForFunction(n => document.querySelectorAll("#people [data-q]").length < n, n); assert.ok(await narrow(p) <= 0, `${word.length} letters`);
+    await p.waitForTimeout(800);
+  }
+  const code = p.locator("#people input.code"); await code.fill("W".repeat(35)); await code.press("Enter");
+  await p.waitForFunction(() => /not a known language code/.test(document.querySelector("#people").textContent)); assert.ok(await narrow(p) <= 0);
 });

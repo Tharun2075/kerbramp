@@ -17,6 +17,10 @@ const ANSWERS = { 'image-alt': 'picture', 'input-image-alt': 'alt', 'area-alt': 
   'label-content-name-mismatch': 'name', 'html-has-lang': 'language', 'html-lang-valid': 'language', 'valid-lang': 'language', 'frame-title': 'title', 'heading-order': 'level' };
 const ATTR = { picture: 'alt', alt: 'alt', name: 'aria-label', language: 'lang', title: 'title' };
 const answerOf = (hit) => (hit.idx >= 0 && Object.hasOwn(ANSWERS, hit.rule) ? ANSWERS[hit.rule] : 'none');
+/* A refusal is worded for the model; a person reads it about their own words. */
+const yours = (why) => cut(String(why || 'This answer could not be used.').replace(/^The suggested (text|colour)/, 'Your $1'), 400);
+const noCode = (v) => `"${cut(v, 35)}" is not a known language code. Try en for English or hi for Hindi.`;
+const badLang = (scan, idx) => scan.violations.some((v) => v.idx === idx && /^(html-lang-valid|valid-lang)$/.test(v.rule));
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
 export const createEngine = (options) => new Engine(options);
@@ -447,15 +451,17 @@ class Engine extends EventTarget {
     return this.alone(async () => {
       const f = this.fixes.find((x) => x.id === String(id) && x.pub.state === 'applied');
       if (!f) throw new EngineError('bad_input', 'This repair was not kept, so it cannot be changed.');
-      const no = (why) => ({ ...f.pub, state: 'refused', why });
+      const no = (why) => ({ ...f.pub, state: 'refused', why: yours(why) });
+      if (value && !String(value).trim()) return no('The suggested text is empty.');
       const chain = this.kept().filter((x) => x === f || (this.fixes.indexOf(x) > this.fixes.indexOf(f) && (x.idx === f.idx || x.idx === f.pair || x.pair === f.idx)));
       const put = (edit) => this.after.call('apply', { fixes: chain.map((x) => ({ idx: x.idx, patch: x === f && edit ? edit : x.patch, pair: x.pair, human: x.human || (x === f && !!edit) })) });
       const patch = { ...f.patch, value: cut(value, 500) };
       await this.undo(chain);
       const res = await put(patch);
       const bad = res.find((r) => r.status !== 'applied');
-      let v = { keep: false, why: bad?.why }, after = null;
-      if (!bad) { after = await scan(this.after, this.info.elements, 15000); v = decide(this.last, after, chain.map((x) => x.hit.key)); }
+      const lang = patch.name === 'lang';
+      let v = { keep: false, why: bad === res[chain.indexOf(f)] && lang && bad ? noCode(patch.value) : bad?.why }, after = null;
+      if (!bad) { after = await scan(this.after, this.info.elements, 15000); v = decide(this.last, after, chain.map((x) => x.hit.key)); if (!v.keep && lang && badLang(after, f.idx)) v.why = noCode(patch.value); }
       if (!v.keep) {
         await this.after.call('undo', { tokens: res.filter((r) => r.status === 'applied').map((r) => r.token) });
         (await put(null)).forEach((r, i) => { chain[i].res = { ...chain[i].res, token: r.token }; });
@@ -487,18 +493,19 @@ class Engine extends EventTarget {
     return this.alone(async () => {
       const p = this.persons.find((x) => x.id === String(personId));
       if (!p || p.answer === 'none') throw new EngineError('bad_input', 'This question takes no answer, or it is already answered.');
-      const no = (why) => ({ state: 'refused', why: cut(String(why || 'This answer could not be used.').replace(/^The suggested (text|colour)/, 'Your $1'), 400) });
+      const no = (why) => ({ state: 'refused', why: yours(why) });
       const words = cut(value, 500).replace(/\s+/g, ' ').trim();
-      if (!words && p.answer !== 'picture') return no('Type an answer first.');
+      if (!words && (value || p.answer !== 'picture')) return no('Type an answer first.');
+      const lang = p.answer === 'language';
       const patch = p.answer === 'level' ? { op: 'setTag', name: '', value: words.toLowerCase() } : { op: 'setAttr', name: ATTR[p.answer], value: words };
       const [r] = await this.after.call('apply', { fixes: [{ idx: p.hit.idx, patch, pair: -1, human: true }] });
-      if (r?.status !== 'applied') return no(r?.why);
+      if (r?.status !== 'applied') return no(lang ? noCode(words) : r?.why);
       const undo = () => this.after.call('undo', { tokens: [r.token] });
       let after;
       try { after = await scan(this.after, this.info.elements, 15000); }
       catch { await undo(); return no('The page could not be checked again, so nothing was changed.'); }
       const v = decide(this.last, after, [p.hit.key]);
-      if (!v.keep) { await undo(); return no(v.why); }
+      if (!v.keep) { await undo(); return no(lang && badLang(after, p.hit.idx) ? noCode(words) : v.why); }
       const [now] = await this.after.call('info', { idx: [p.hit.idx] });
       const did = !words ? 'A person said this picture is only decoration.' : p.answer === 'level' ? 'A person chose the heading level.' : p.answer === 'language' ? 'A person gave the language code.' : 'A person gave the words.';
       const item = { id: String(++this.ids), hit: p.hit, idx: p.hit.idx, pair: -1, human: true, quiet: true, answered: true, patch, res: r };

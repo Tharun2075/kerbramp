@@ -31,7 +31,7 @@ button:hover{border-color:var(--ink);background:var(--tint)}
 button:active{transform:translateY(1px)}
 button.main{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:700}
 button.main:hover{background:var(--ink);border-color:var(--ink)}
-button[aria-disabled=true]{background:transparent;color:var(--muted);border:1.5px dashed var(--muted);cursor:not-allowed}
+button[aria-disabled=true]:not(.rest){background:transparent;color:var(--muted);border:1.5px dashed var(--muted);cursor:not-allowed}
 button.link{border:0;background:none;padding:.4rem 0;text-decoration:underline;text-underline-offset:.2em;justify-self:start}
 input[type=text],textarea,select{width:100%;min-width:0;min-height:44px;padding:.55rem .8rem;border:1.5px solid var(--muted);border-radius:8px;background:var(--surface)}
 ::placeholder{color:var(--muted);opacity:1}
@@ -124,6 +124,7 @@ form{display:grid;gap:.9rem}
 .grouphead{display:flex;flex-wrap:wrap;gap:.8rem 2rem;justify-content:space-between;align-items:end}
 .grouphead p{color:var(--muted)}
 .item{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:.9rem 2.5rem;border-top:1px solid var(--line);padding:1.25rem 0}
+.item :is(p,span){overflow-wrap:anywhere}
 .item.closed{padding:.7rem 0}
 .item h4{margin:0;font-size:1.0625rem;display:flex;gap:.55rem}
 .item h4+p{color:var(--muted);margin-top:.2rem}

@@ -436,6 +436,19 @@ const ASK = { name: "Name read aloud for this control", picture: "What the pictu
 const plainQuestions = () => [...Map.groupBy(S.people.filter(p => !canAnswer(p)), p => p.question + p.why).values()].map(([p, ...more]) => h("div", { class: "item", "data-plain": "" },
   h("div", null, h("h4", null, icon("ask", "ask"), p.question), h("p", { class: "where" }, p.selector),
     more.length ? h("details", null, h("summary", null, `${many(more.length, "more place")} with the same question`), more.map(x => h("p", { class: "where" }, x.selector))) : null), h("p", null, p.why)));
+/* Focus moves only for a person who is still in this item, or nowhere. Someone typing in another box stays there. */
+const here = item => document.activeElement === document.body || !!item?.contains(document.activeElement);
+/* An answered question closes and the next one slides under the finger. A second tap within this time belongs to
+   the first, so the list takes no press until it has passed. */
+const REST = 600;
+let restUntil = 0, resting;
+function rest() {
+  restUntil = performance.now() + REST; clearTimeout(resting);
+  document.querySelectorAll("#people .answer button:not([aria-disabled])").forEach(b => { b.classList.add("rest"); b.setAttribute("aria-disabled", "true"); });
+  resting = setTimeout(() => document.querySelectorAll(".rest").forEach(b => { b.classList.remove("rest"); b.removeAttribute("aria-disabled"); }), REST);
+}
+$("#lists").addEventListener("click", e => { if (e.timeStamp < restUntil) { e.preventDefault(); e.stopPropagation(); } }, true);
+$("#lists").addEventListener("keydown", e => { if (e.repeat && e.key === "Enter") e.preventDefault(); }); // a key held down is one press
 function askItem(p) {
   const id = `q${p.id}`, lang = p.answer === "language";
   const about = { "aria-describedby": `${id}h ${id}s ${id}e` };
@@ -444,14 +457,14 @@ function askItem(p) {
     : h("input", { type: "text", id, ...about, class: lang ? "code" : "", autocomplete: "off", spellcheck: lang || p.answer === "name" ? "false" : "true", maxlength: lang ? "35" : "500" });
   const err = h("p", { class: "bad", id: `${id}e` });
   const draft = /A draft that was not used: "([^"]+)"/.exec(p.why || "")?.[1];
-  const wrong = text => { err.textContent = text; input.setAttribute("aria-invalid", "true"); say(text); input.focus(); };
+  const wrong = text => { err.textContent = text; input.setAttribute("aria-invalid", "true"); say(text); if (here(form)) input.focus(); };
   const reply = async value => {
     if (form.dataset.busy) return;
     const run = S, buttons = form.querySelectorAll("button");
-    form.dataset.busy = "1"; err.textContent = ""; input.removeAttribute("aria-invalid"); buttons.forEach(b => b.setAttribute("aria-disabled", "true")); say("Checking your answer on the page.");
+    form.dataset.busy = "1"; input.readOnly = true; err.textContent = ""; input.removeAttribute("aria-invalid"); buttons.forEach(b => b.setAttribute("aria-disabled", "true")); say("Checking your answer on the page.");
     let r; try { r = await engine.answer(p.id, value); } catch (e) { r = { state: "refused", why: e?.message }; }
     if (run !== S) return;
-    delete form.dataset.busy; buttons.forEach(b => b.removeAttribute("aria-disabled"));
+    delete form.dataset.busy; input.readOnly = false; buttons.forEach(b => b.removeAttribute("aria-disabled"));
     if (r?.state !== "applied") return wrong(`Not used: ${r?.why || "this answer did not pass the check."}`);
     answered(p, r, form.closest(".item"));
   };
@@ -467,11 +480,11 @@ function askItem(p) {
 function answered(p, r, item) {
   const { closed = [], ...fix } = r, f = { ...fix, id: String(fix.id), box: boxOf(fix.box) };
   S.fixes.set(f.id, f); decide(f, true);
-  const after = [...document.querySelectorAll("#people [data-q]")], at = after.indexOf(item);
+  const after = [...document.querySelectorAll("#people [data-q]")], at = after.indexOf(item), move = here(item);
   closeQuestions([p.id, ...closed]);
-  addGiven(f);
+  addGiven(f); rest();
   const next = [...after.slice(at + 1), ...after.slice(0, at)].find(x => x.isConnected);
-  (next ? next.querySelector("input, select") : $("#patch")).focus();
+  if (move || document.activeElement === document.body) (next ? next.querySelector("input, select") : $("#patch")).focus();
   const left = S.counts.at(-1), b = $("#after button.main");
   if (b) b.textContent = `Review ${many([...S.fixes.values()].filter(x => x.state === "applied").length, "repair")}`;
   say(`Answer used and approved. ${many(left, "automatic check")} ${left === 1 ? "fails" : "fail"} now.`);
@@ -526,12 +539,14 @@ function wordItem(f) {
       form.dataset.busy = "1"; err.textContent = ""; buttons.forEach(b => b.setAttribute("aria-disabled", "true")); say("Checking your words on the page.");
       let r; try { r = await engine.editFix(f.id, text); } catch (e) { r = { state: "refused", why: e?.message }; }
       delete form.dataset.busy; buttons.forEach(b => b.removeAttribute("aria-disabled"));
-      if (!r || (r.state && r.state !== "applied")) { err.textContent = `Not used: ${r?.why || "these words did not pass the check."}`; input.focus(); return; }
+      if (!r || (r.state && r.state !== "applied")) { err.textContent = `Not used: ${r?.why || "these words did not pass the check."}`; if (here(form)) input.focus(); return; }
       const { closed, ...changed } = r;
       f = { ...f, ...changed, id: f.id, box: boxOf(r.box) || f.box, draft: !f.human }; S.fixes.set(f.id, f); closeQuestions(closed);
       mark($("#marksa"), f.rule + f.selector, f.box, f.nameAfter || "decorative");
     }
-    decide(f, ok); redo(f); nextWord(f.id);
+    const move = here(form.closest(".item"));
+    decide(f, ok); redo(f); if (f.human) rest();
+    if (move) nextWord();
   };
   const form = h("form", { class: "edit", novalidate: true, onsubmit: e => { e.preventDefault(); const t = input.value.trim(); if (!t) { err.textContent = isImage(f) ? "Write a description, or mark the image as decorative." : "Write a few words, or reject this repair."; input.focus(); return; } settle(true, t); } },
     h("label", { for: fid }, `${what}, ${f.human ? "your words" : "draft"}`), input, err,
