@@ -156,6 +156,6 @@ test("an approved answer that cannot be a line in the patch is named, not droppe
   await toEnd(p); const [d] = await Promise.all([p.waitForEvent("download"), p.click("#patch")]), text = await readFile(await d.path(), "utf8");
   assert.ok(text.includes("A red door") && !text.includes('lang="en"'));
   await hears(p, /1 approved repair is not in the patch and must be placed by hand/);
-  assert.match(await p.innerText("#byhand"), /1 approved repair is not in the patch[\s\S]*en/); await clean(p); assert.ok(await narrow(p) <= 0);
+  assert.match(await p.innerText("#byhand"), /1 approved repair is not in the patch[\s\S]*Place: html[\s\S]*Now: <html>[\s\S]*Change to: <html lang="en">/); await clean(p); assert.ok(await narrow(p) <= 0);
   await p.screenshot({ path: process.env.SHOT || "/dev/null", type: "png", fullPage: true }).catch(() => {});
 });

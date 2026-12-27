@@ -531,7 +531,7 @@ function showOnPage(f, from, key = f.rule + f.selector) {
   document.querySelectorAll(".mark").forEach(m => m.classList.toggle("lit", m.dataset.key === key));
   goTo(f.box, true); $(".show").scrollIntoView({ block: "start" }); $("#scroll").focus({ preventScroll: true });
   $("#back")?.remove();
-  $(".show").append(h("button", { type: "button", id: "back", onclick: e => { e.currentTarget.remove(); from.scrollIntoView({ block: "center" }); from.focus({ preventScroll: true }); } }, "Back to the list"));
+  $(".show").append(h("button", { type: "button", id: "back", onclick: e => { e.currentTarget.remove(); const to = from.isConnected ? from : $("#reviewtitle"); to.scrollIntoView({ block: "center" }); to.focus({ preventScroll: true }); } }, "Back to the list"));
 }
 const side = (f, tell) => h("div", null, h("h4", null, rule(f.rule)[0]), h("p", null, f.why && f.why !== rule(f.rule)[0] ? f.why : ""), h("p", { class: "where" }, f.selector), tell);
 function plainItem(f) {
@@ -589,8 +589,8 @@ function save(name, text, type) {
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 const byHand = x => {
-  const why = String(x.why || "").replace(/^place by hand(: )?/, "") || "The place for it was not found in the source, often because the tag is left out there.";
-  return h("li", null, `${rule(x.rule)[1]}: ${why[0].toUpperCase()}${why.slice(1)}`, h("code", null, x.after || x.selector));
+  const why = String(x.why || "").replace(/^place by hand(: )?/, "") || "The tool could not match it to a line in the source, often because a tag is left out there.";
+  return h("li", null, `${rule(x.rule)[1]}: ${why[0].toUpperCase()}${why.slice(1)}`, h("p", { class: "where" }, `Place: ${x.selector}`), x.before ? h("code", null, `Now: ${x.before}`) : "", h("code", null, `Change to: ${x.after}`));
 };
 const locked = e => e.currentTarget.getAttribute("aria-disabled") === "true" && (say($("#why").textContent), true);
 $("#patch").addEventListener("click", async e => {
