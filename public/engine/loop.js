@@ -48,7 +48,7 @@ class Engine extends EventTarget {
     this.halted.catch(() => {});
     try {
       try { await this.work(input || {}); } catch (e) { if (e !== CANCEL) throw e; if (!this.last) return null; }
-      return this.finish();
+      return await this.finish();
     } catch (e) {
       const err = e instanceof EngineError ? e : new EngineError('frame_failed', 'The page copy stopped working. Try again or paste the page.');
       this.stop.abort(err);
@@ -121,16 +121,22 @@ class Engine extends EventTarget {
   needs() { const open = new Set(this.last.violations.map((v) => v.key)); return this.last.incomplete.length + [...this.handed.keys()].filter((k) => open.has(k)).length; }
   count(round) { this.shown = { round, barriers: this.last.violations.length, needsPerson: this.needs() }; this.emit('count', { ...this.shown }); }
 
-  finish() {
+  async finish() {
     for (const v of this.last.violations) if (!this.handed.has(v.key) && !this.seen.has(v.key)) this.hand(v, `${whyOf(v)} No repair was found for it in this run.`);
     if (this.needs() !== this.shown?.needsPerson) this.count(this.shown?.round || 0);
     const open = this.last.violations.filter((v) => this.handed.has(v.key)).map((v) => this.handed.get(v.key));
     const unsure = this.last.incomplete.map((h) => ({ hit: h, unsure: true, rule: h.rule, selector: h.selector, why: cut('The checker could not tell: ' + (h.msg || whyOf(h)), 300), question: askOf(h.rule) }));
-    this.persons = [...open, ...unsure].map((p, i) => ({ id: 'p' + (i + 1), ...p, answer: p.unsure ? 'none' : answerOf(p.hit) }));
+    const all = [...open, ...unsure], ms = Math.round(this.now()), at = all.length ? await this.places(all) : [];
+    this.persons = all.map((p, i) => ({ id: 'p' + (i + 1), ...p, answer: p.unsure ? 'none' : answerOf(p.hit), ...at[i] }));
     for (const { hit, unsure: _, ...p } of this.persons) this.emit('person', p);
-    const done = { before: this.first.violations.length, after: this.last.violations.length, fixes: this.kept().length, ms: Math.round(this.now()) };
+    const done = { before: this.first.violations.length, after: this.last.violations.length, fixes: this.kept().length, ms };
     this.emit('done', done);
     return done;
+  }
+  /* Where each question lies on the repaired copy. What has no size there gets no place, and a copy that does not answer gives none. */
+  async places(persons) {
+    const seen = await this.after.call('info', { idx: persons.map((p) => p.hit.idx) }, 3000).catch(() => null);
+    return persons.map((p, i) => { const b = seen?.[i]?.box; return b?.w > 0 && b.h > 0 ? { box: b } : {}; });
   }
   kept() { return this.fixes.filter((f) => f.pub.state === 'applied'); }
 

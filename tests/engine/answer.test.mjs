@@ -168,3 +168,14 @@ test('a wrong language code is named as unknown, and an edited answer is called 
     assert.match((await g.page.evaluate((id) => e.editFix(id, 'button'), made.id)).why, /^Your text "button"/);
   } finally { await g.close(); }
 });
+
+test('a question says where it lies on the page; what has no size says nothing', async () => {
+  const g = await rig({ fix: none });
+  try {
+    const r = await g.run({ html: PAGE.replace('</body>', '<h5 style="height:0;margin:0;overflow:hidden"><span style="position:absolute;left:-9999px">Far</span></h5></body>') });
+    const real = await g.page.frameLocator('#a iframe').locator('#deco').evaluate((el) => { const b = el.getBoundingClientRect(); return { x: Math.round(b.left + scrollX), y: Math.round(b.top + scrollY), w: Math.round(b.width), h: Math.round(b.height) }; });
+    assert.deepEqual(r.persons.find((p) => p.selector.includes('deco')).box, real);
+    for (const p of r.persons) assert.ok(!('box' in p) || (p.box.w > 0 && p.box.h > 0), JSON.stringify(p));
+    assert.ok(r.persons.some((p) => p.rule === 'heading-order' && !('box' in p)), JSON.stringify(r.persons));
+  } finally { await g.close(); }
+});

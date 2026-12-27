@@ -120,3 +120,19 @@ test("a very long word stays inside a 390 px screen", async () => {
   const code = p.locator("#people input.code"); await code.fill("W".repeat(35)); await code.press("Enter");
   await p.waitForFunction(() => /not a known language code/.test(document.querySelector("#people").textContent)); assert.ok(await narrow(p) <= 0);
 });
+
+test("Show it on the page lights the place of that question, and Back returns to it", async () => {
+  for (const view of [wide, phone]) {
+    const p = await paste(view), q = p.locator("#people [data-q]").filter({ has: p.getByText("select", { exact: true }) }), show = q.getByRole("button", { name: "Show it on the page" });
+    await show.click(); const lit = p.locator("#marksa .mark.lit"); assert.equal(await lit.count(), 1);
+    await p.waitForTimeout(1200);
+    const at = await lit.boundingBox(), r = await p.frameLocator("#afterframe iframe").locator("select").evaluate(e => { const b = e.getBoundingClientRect(); return [b.left, b.top]; }); // unscaled, inside the copy
+    const real = await p.locator("#afterframe iframe").evaluate((f, [x, y]) => { const b = f.getBoundingClientRect(), s = b.width / f.offsetWidth; return { x: b.left + x * s, y: b.top + y * s }; }, r);
+    assert.ok(Math.abs(at.x - real.x) < 4 && Math.abs(at.y - real.y) < 4, JSON.stringify([at, real]));
+    assert.ok(at.y >= 0 && at.y + at.height <= view.height, "the place is on the screen");
+    await clean(p); await p.click("#back"); assert.ok(await show.evaluate(e => e === document.activeElement));
+    assert.equal(await p.locator("#people [data-q]").filter({ hasText: "Language code" }).getByRole("button", { name: "Show it" }).count(), 0, "the whole page has no place");
+    if (view === phone) assert.ok(await narrow(p) <= 0);
+    await p.context().close();
+  }
+});

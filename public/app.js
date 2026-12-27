@@ -149,8 +149,10 @@ function labels(layer) {
   }
   paintSlide();
 }
+// The whole page, or something without a size, has no place to point at.
+const hasPlace = box => box?.w > 0 && !(box.w > 700 && box.h > 500);
 function mark(layer, key, box, text, cls = "") {
-  if (!box || !(box.w > 0) || (box.w > 700 && box.h > 500)) return;
+  if (!hasPlace(box)) return;
   layer.querySelectorAll(".mark").forEach(m => { if (m.dataset.key === key) m.remove(); });
   const el = h("div", { class: "mark " + cls, "data-key": key }, h("b", null, text));
   el.box = [box.x, box.y, box.w, box.h];
@@ -474,7 +476,7 @@ function askItem(p) {
     h("div", { class: "acts" }, h("button", { class: "main", "aria-describedby": `${id}h ${id}s` }, "Use and approve"),
       p.answer === "picture" ? h("button", { type: "button", "aria-describedby": `${id}h ${id}s`, onclick: () => reply("") }, "It is decoration") : null));
   return h("div", { class: "item", "data-q": p.id }, h("div", null, h("h4", { id: `${id}h` }, icon("ask", "ask"), p.question), h("p", { class: "where", id: `${id}s` }, p.selector), h("p", null, p.why)),
-    h("div", { class: "work2" }, form, p.box ? h("div", { class: "more" }, h("button", { type: "button", class: "link", onclick: e => showOnPage(p, e.currentTarget, "p" + p.id) }, "Show it on the page")) : null));
+    h("div", { class: "work2" }, form, hasPlace(p.box) ? h("div", { class: "more" }, h("button", { type: "button", class: "link", onclick: e => showOnPage(p, e.currentTarget, "p" + p.id) }, "Show it on the page")) : null));
 }
 /* The person wrote it, so it counts as approved. Only the parts that changed are redrawn: other typed answers stay. */
 function answered(p, r, item) {
