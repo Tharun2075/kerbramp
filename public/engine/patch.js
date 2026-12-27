@@ -1,6 +1,6 @@
 /* Turns approved changes into a unified diff against the source exactly as it was read.
    parse5 gives the source offsets; anything that cannot be placed for certain is left to
-   be placed by hand. MIT, Kerbramp. */
+   be placed by hand. */
 import { parse } from './vendor/parse5.js';
 
 export const escapeHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

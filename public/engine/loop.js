@@ -1,4 +1,4 @@
-/* The agent: read the page, scan, ask for repairs, try each on a copy, keep only what passes a second scan. MIT, Kerbramp. */
+/* The agent: read the page, scan, ask for repairs, try each on a copy, keep only what passes a second scan. */
 import { createFrame, EngineError } from './frame.js';
 import { RULE_SET, repairable, whyOf, askOf, scan, decide } from './scan.js';
 

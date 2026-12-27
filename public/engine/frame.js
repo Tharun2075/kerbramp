@@ -1,5 +1,5 @@
 /* Parent side of one page copy: a sandboxed frame with an opaque origin, spoken to over
-   one MessageChannel. Everything that comes back is untrusted data. MIT, Kerbramp. */
+   one MessageChannel. Everything that comes back is untrusted data. */
 export const WIDTH = 1280;
 const VIEW = 900, MAX_HEIGHT = 20000;
 

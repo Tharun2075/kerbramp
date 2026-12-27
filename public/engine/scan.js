@@ -1,4 +1,4 @@
-/* What is checked, what a barrier is, and when a repair may stay. MIT, Kerbramp. */
+/* What is checked, what a barrier is, and when a repair may stay. */
 export const OPTIONS = {
   runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
   rules: { 'heading-order': { enabled: true }, 'empty-heading': { enabled: true } },
