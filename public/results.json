@@ -1,7 +1,119 @@
 {
   "axe": "4.14.1",
   "ruleSet": "WCAG 2.0 and 2.1 levels A and AA, plus heading-order and empty-heading",
-  "updated": null,
-  "lastRealRun": null,
-  "pages": []
+  "updated": "2026-12-27T00:08:03.001Z",
+  "lastRealRun": {
+    "url": "https://www.du.ac.in/",
+    "title": "University of Delhi, home",
+    "before": 110,
+    "after": 33,
+    "ms": 32343,
+    "at": "2026-12-27T00:05:56.102Z"
+  },
+  "pages": [
+    {
+      "name": "University of Delhi, home",
+      "url": "https://www.du.ac.in/",
+      "kind": "chosen before the first run",
+      "before": 110,
+      "after": 33,
+      "rulesOnlyAfter": 39,
+      "ms": 32343,
+      "rolledBack": 3,
+      "needsPerson": 354,
+      "at": "2026-12-27T00:05:56.102Z",
+      "mode": "ai"
+    },
+    {
+      "name": "National Scholarship Portal, home",
+      "url": "https://scholarships.gov.in/",
+      "kind": "chosen before the first run",
+      "before": 21,
+      "after": 1,
+      "rulesOnlyAfter": 11,
+      "ms": 14242,
+      "rolledBack": 0,
+      "needsPerson": 26,
+      "at": "2026-12-27T00:06:20.597Z",
+      "mode": "ai"
+    },
+    {
+      "name": "Chumbak, shop home",
+      "url": "https://www.chumbak.com/",
+      "kind": "chosen before the first run",
+      "before": 27,
+      "after": 2,
+      "rulesOnlyAfter": 13,
+      "ms": 17149,
+      "rolledBack": 0,
+      "needsPerson": 184,
+      "at": "2026-12-27T00:06:42.732Z",
+      "mode": "ai"
+    },
+    {
+      "name": "The Hindu, front page",
+      "url": "https://www.thehindu.com/",
+      "kind": "chosen before the first run",
+      "before": 36,
+      "after": 13,
+      "rulesOnlyAfter": 19,
+      "ms": 14381,
+      "rolledBack": 0,
+      "needsPerson": 61,
+      "at": "2026-12-27T00:07:01.138Z",
+      "mode": "ai"
+    },
+    {
+      "name": "Craigslist Delhi, home",
+      "url": "https://delhi.craigslist.org/",
+      "kind": "chosen before the first run",
+      "before": 4,
+      "after": 1,
+      "rulesOnlyAfter": 2,
+      "ms": 6368,
+      "rolledBack": 0,
+      "needsPerson": 1,
+      "at": "2026-12-27T00:07:10.823Z",
+      "mode": "ai"
+    },
+    {
+      "name": "AIIMS Delhi, home",
+      "url": "https://www.aiims.edu/",
+      "kind": "never used while building",
+      "before": 44,
+      "after": 33,
+      "rulesOnlyAfter": 41,
+      "ms": 18810,
+      "rolledBack": 0,
+      "needsPerson": 64,
+      "at": "2026-12-27T00:07:40.750Z",
+      "mode": "ai"
+    },
+    {
+      "name": "Flipkart, home",
+      "url": "https://www.flipkart.com/",
+      "kind": "never used while building",
+      "before": 18,
+      "after": 2,
+      "rulesOnlyAfter": 3,
+      "ms": 3995,
+      "rolledBack": 0,
+      "needsPerson": 2,
+      "at": "2026-12-27T00:07:48.237Z",
+      "mode": "ai"
+    },
+    {
+      "name": "The Indian Express, front page",
+      "url": "https://indianexpress.com/",
+      "kind": "never used while building",
+      "before": 6,
+      "after": 6,
+      "rulesOnlyAfter": 6,
+      "ms": 11488,
+      "rolledBack": 0,
+      "needsPerson": 46,
+      "at": "2026-12-27T00:08:03.001Z",
+      "mode": "ai"
+    }
+  ]
 }

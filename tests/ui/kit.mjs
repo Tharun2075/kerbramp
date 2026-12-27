@@ -2,7 +2,9 @@
 import { chromium } from "playwright-core";
 import { serve } from "./serve.mjs";
 export const wide = { width: 1440, height: 900 }, phone = { width: 390, height: 844 };
-export async function kit(results, more = {}) {
+// Without results of its own a test gets an empty file, never the shipped numbers, which change with every count.
+const EMPTY = { axe: "4.14.1", ruleSet: "", updated: null, lastRealRun: null, pages: [] };
+export async function kit(results = EMPTY, more = {}) {
   const site = await serve(0, { results, ...more }), browser = await chromium.launch({ channel: "chrome", headless: true });
   return {
     url: site.url,
