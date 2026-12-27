@@ -104,6 +104,9 @@ form{display:grid;gap:.9rem}
 
 /* while it runs */
 [data-state=running] :is(.line,.begin,.aloud,.samples,#swap,.fine),[data-state=done] :is(.line,.begin,.aloud,.samples,#swap,.fine){display:none}
+/* first screen: the picture leads, the last real run follows as one quiet line */
+[data-state=idle] .tally{order:1;grid-template-columns:minmax(0,1fr);border-top:1.5px solid var(--line);padding-top:.8rem}
+[data-state=idle] .tallytext{align-items:center}[data-state=idle] .big{font-size:3rem;line-height:1}[data-state=idle] #ramp{display:none}[data-state=idle] #bigtext{max-width:48ch}
 [data-state=running] h1,[data-state=done] h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #run{display:grid;gap:.9rem}
 #run h2{font-size:1.45rem}

@@ -90,6 +90,7 @@ test("a phone with filled results: the page never scrolls sideways, the slope is
   await Promise.all([phone, { width: 320, height: 700 }].map(async view => {
     const p = await full.open({ view, still: true }); await p.waitForSelector("#results table");
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), view.width);
-    assert.ok((await p.locator("#ramp").boundingBox()).width > 120);
+    assert.equal(await p.isVisible("#ramp"), false, "the first screen leads with the picture"); await run(p);
+    assert.ok((await p.locator("#ramp").boundingBox()).width > 120); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), view.width);
   }));
 });
