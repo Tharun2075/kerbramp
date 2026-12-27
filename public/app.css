@@ -33,7 +33,7 @@ button.main{background:var(--accent);border-color:var(--accent);color:var(--bg);
 button.main:hover{background:var(--ink);border-color:var(--ink)}
 button[aria-disabled=true]{background:transparent;color:var(--muted);border:1.5px dashed var(--muted);cursor:not-allowed}
 button.link{border:0;background:none;padding:.4rem 0;text-decoration:underline;text-underline-offset:.2em;justify-self:start}
-input[type=text],textarea{width:100%;min-width:0;min-height:44px;padding:.55rem .8rem;border:1.5px solid var(--muted);border-radius:8px;background:var(--surface)}
+input[type=text],textarea,select{width:100%;min-width:0;min-height:44px;padding:.55rem .8rem;border:1.5px solid var(--muted);border-radius:8px;background:var(--surface)}
 ::placeholder{color:var(--muted);opacity:1}
 label,legend{font-weight:700}
 input[type=checkbox]{width:1.4rem;height:1.4rem;margin:0;flex:none}
@@ -138,6 +138,7 @@ form{display:grid;gap:.9rem}
 .acts{display:flex;flex-wrap:wrap;gap:.5rem}
 .edit{display:grid;gap:.4rem}
 .edit .acts{margin-top:.3rem}
+.answer input.code{max-width:12rem}.answer [aria-invalid]{border-color:var(--error)}.answer .bad:empty{display:none}.suggest{margin:0;overflow-wrap:anywhere}
 .keep{display:flex;gap:.6rem;align-items:center;min-height:44px;cursor:pointer}
 details summary{cursor:pointer;min-height:32px;text-decoration:underline;text-underline-offset:.2em}
 pre{font:.875rem/1.55 JetBrains,monospace;margin:.4rem 0 0;padding:.8rem;background:var(--surface);border:1px solid var(--line);border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto}

@@ -405,7 +405,8 @@ function speak(f, btn) {
 }
 
 /* ---------- the approval list ---------- */
-const kept = draft => [...S.fixes.values()].filter(f => f.state === "applied" && !!f.draft === draft);
+const kept = draft => [...S.fixes.values()].filter(f => f.state === "applied" && !!f.draft === draft && !f.human);
+const given = () => [...S.fixes.values()].filter(f => f.state === "applied" && f.human);
 function review() {
   const words = kept(true), plain = kept(false), not = [...S.fixes.values()].filter(f => f.state !== "applied");
   const lists = $("#lists"); lists.replaceChildren(); $("#exported").replaceChildren();
@@ -414,9 +415,7 @@ function review() {
   if (words.length) lists.append(group("words", S.meta.mode === "rules" ? "Words to check" : "Words the AI wrote", "Each one is a draft. Read it, change it if it is wrong, then approve or reject it.", null, words.map(wordItem)));
   if (plain.length) lists.append(group("plain", "Repairs worked out by rules", "Colours, heading levels, label links, tabs and menus, and pictures that only repeat the words beside them. No words were written.",
     h("button", { type: "button", id: "all", class: "main", onclick: () => { plain.forEach(f => decide(f, true)); document.querySelectorAll("#plain input").forEach(i => { i.checked = true; }); say(`${many(plain.length, "repair")} approved.`); } }, plain.length === 1 ? "Approve this repair" : `Approve all ${plain.length} rule repairs`), plain.map(plainItem)));
-  if (S.people.length) lists.append(group("people", "Questions for a person", "No tool can answer these. They are not in the patch.", null, [...Map.groupBy(S.people, p => p.question + p.why).values()].map(([p, ...more]) => h("div", { class: "item" },
-    h("div", null, h("h4", null, icon("ask", "ask"), p.question), h("p", { class: "where" }, p.selector),
-      more.length ? h("details", null, h("summary", null, `${many(more.length, "more place")} with the same question`), more.map(x => h("p", { class: "where" }, x.selector))) : null), h("p", null, p.why)))));
+  if (S.people.length) lists.append(group("people", "Questions for a person", "Only a person can answer these.", null, [...S.people.filter(canAnswer).map(askItem), ...plainQuestions()]));
   if (not.length) lists.append(group("not", "Tried and not kept", "These are not in the patch. The barrier is still there.", null, not.map(f => h("div", { class: "item", "data-state": f.state },
     h("div", null, h("h4", null, icon((OUTCOME[f.state] || OUTCOME.refused)[0], (OUTCOME[f.state] || OUTCOME.refused)[1]), `${f.state === "rolled-back" ? "Undone" : f.state === "refused" ? "Refused" : "Not tested in time"}: ${rule(f.rule)[1].toLowerCase()}`), h("p", { class: "where" }, f.selector)),
     h("div", { class: "work2" }, h("p", null, f.why), told(f, false) === told(f, true) ? null : tellBlock(f, "It would have said"))))));
@@ -431,12 +430,78 @@ const tellBlock = (f, now = "After") => h("div", null, h("p", { class: "toldhead
   h("dt", null, "Before"), h("dd", null, told(f, false)), h("dt", null, now), h("dd", { class: "now" }, told(f, true))),
   f.rule === "color-contrast" ? h("p", { class: "where plainwhere" }, "Same words. This repair helps people with low vision.") : null);
 const code = f => h("details", null, h("summary", null, "Change in the code"), h("pre", { tabindex: 0, "aria-label": "Code before and after" }, h("span", { class: "del" }, `- ${f.before}\n`), h("span", { class: "add" }, `+ ${f.after}`)));
+/* ---------- questions a person can answer ---------- */
+const canAnswer = p => !!p.answer && p.answer !== "none";
+const ASK = { name: "Name read aloud for this control", picture: "What the picture shows", alt: "What this image button or area does", language: "Language code of the page, for example en or fr", title: "Title of this frame", level: "Heading level" };
+const plainQuestions = () => [...Map.groupBy(S.people.filter(p => !canAnswer(p)), p => p.question + p.why).values()].map(([p, ...more]) => h("div", { class: "item", "data-plain": "" },
+  h("div", null, h("h4", null, icon("ask", "ask"), p.question), h("p", { class: "where" }, p.selector),
+    more.length ? h("details", null, h("summary", null, `${many(more.length, "more place")} with the same question`), more.map(x => h("p", { class: "where" }, x.selector))) : null), h("p", null, p.why)));
+function askItem(p) {
+  const id = `q${p.id}`, lang = p.answer === "language";
+  const about = { "aria-describedby": `${id}h ${id}s ${id}e` };
+  const input = p.answer === "level"
+    ? h("select", { id, ...about }, h("option", { value: "" }, "Choose a level"), [1, 2, 3, 4, 5, 6].map(n => h("option", { value: `h${n}` }, `Level ${n}`)))
+    : h("input", { type: "text", id, ...about, class: lang ? "code" : "", autocomplete: "off", spellcheck: lang || p.answer === "name" ? "false" : "true", maxlength: lang ? "35" : "500" });
+  const err = h("p", { class: "bad", id: `${id}e` });
+  const draft = /A draft that was not used: "([^"]+)"/.exec(p.why || "")?.[1];
+  const wrong = text => { err.textContent = text; input.setAttribute("aria-invalid", "true"); say(text); input.focus(); };
+  const reply = async value => {
+    if (form.dataset.busy) return;
+    const run = S, buttons = form.querySelectorAll("button");
+    form.dataset.busy = "1"; err.textContent = ""; input.removeAttribute("aria-invalid"); buttons.forEach(b => b.setAttribute("aria-disabled", "true")); say("Checking your answer on the page.");
+    let r; try { r = await engine.answer(p.id, value); } catch (e) { r = { state: "refused", why: e?.message }; }
+    if (run !== S) return;
+    delete form.dataset.busy; buttons.forEach(b => b.removeAttribute("aria-disabled"));
+    if (r?.state !== "applied") return wrong(`Not used: ${r?.why || "this answer did not pass the check."}`);
+    answered(p, r, form.closest(".item"));
+  };
+  const form = h("form", { class: "edit answer", novalidate: true, onsubmit: e => { e.preventDefault(); const t = input.value.trim(); if (!t) return wrong(p.answer === "picture" ? "Write a description, or press It is decoration." : "Type an answer first."); reply(t); } },
+    h("label", { for: id }, ASK[p.answer] || "Your answer"), input, err,
+    draft && p.answer !== "level" ? h("p", { class: "suggest" }, `Suggestion from the model, not used: "${draft}" `, h("button", { type: "button", class: "link", onclick: () => { input.value = draft; input.focus(); } }, "Put it in the box")) : null,
+    h("div", { class: "acts" }, h("button", { class: "main", "aria-describedby": `${id}h ${id}s` }, "Use and approve"),
+      p.answer === "picture" ? h("button", { type: "button", "aria-describedby": `${id}h ${id}s`, onclick: () => reply("") }, "It is decoration") : null));
+  return h("div", { class: "item", "data-q": p.id }, h("div", null, h("h4", { id: `${id}h` }, icon("ask", "ask"), p.question), h("p", { class: "where", id: `${id}s` }, p.selector), h("p", null, p.why)),
+    h("div", { class: "work2" }, form, p.box ? h("div", { class: "more" }, h("button", { type: "button", class: "link", onclick: e => showOnPage(p, e.currentTarget, "p" + p.id) }, "Show it on the page")) : null));
+}
+/* The person wrote it, so it counts as approved. Only the parts that changed are redrawn: other typed answers stay. */
+function answered(p, r, item) {
+  const { closed = [], ...fix } = r, f = { ...fix, id: String(fix.id), box: boxOf(fix.box) };
+  S.fixes.set(f.id, f); decide(f, true);
+  const after = [...document.querySelectorAll("#people [data-q]")], at = after.indexOf(item);
+  closeQuestions([p.id, ...closed]);
+  addGiven(f);
+  const next = [...after.slice(at + 1), ...after.slice(0, at)].find(x => x.isConnected);
+  (next ? next.querySelector("input, select") : $("#patch")).focus();
+  const left = S.counts.at(-1), b = $("#after button.main");
+  if (b) b.textContent = `Review ${many([...S.fixes.values()].filter(x => x.state === "applied").length, "repair")}`;
+  say(`Answer used and approved. ${many(left, "automatic check")} ${left === 1 ? "fails" : "fail"} now.`);
+}
+function closeQuestions(ids) {
+  if (!ids?.length) return;
+  S.people = S.people.filter(p => !ids.includes(p.id));
+  for (const id of ids) {
+    document.querySelectorAll(".mark").forEach(m => { if (m.dataset.key === "p" + id) m.remove(); });
+    $(`#people [data-q="${CSS.escape(id)}"]`)?.remove();
+  }
+  document.querySelectorAll("#people [data-plain]").forEach(x => x.remove());
+  $("#people .grouphead")?.nextElementSibling.append(...plainQuestions());
+  if (!S.people.length) $("#people")?.remove();
+}
+const givenItem = f => /^heading/.test(f.rule) ? plainItem(f) : wordItem(f);
+function addGiven(f) {
+  if (!$("#given")) {
+    const at = $("#people") || $("#not") || $("#end");
+    at.before(group("given", "Words you gave", "You wrote these, so they are approved. You can still change or reject them.", null, []));
+    if (!$("#notreal")) $("#lists").prepend(h("p", { class: "notice", id: "notreal" }, "Below you see what a screen reader is told before and after. This does not replace testing with a real screen reader."));
+  }
+  $("#given .grouphead").nextElementSibling.append(givenItem(f));
+}
 function tools(f) {
   return [voice ? h("button", { type: "button", class: "link hear", onclick: e => speak(f, e.currentTarget) }, "Hear before and after") : null,
     f.box ? h("button", { type: "button", class: "link", onclick: e => showOnPage(f, e.currentTarget) }, "Show it on the page") : null];
 }
-function showOnPage(f, from) {
-  document.querySelectorAll(".mark").forEach(m => m.classList.toggle("lit", m.dataset.key === f.rule + f.selector));
+function showOnPage(f, from, key = f.rule + f.selector) {
+  document.querySelectorAll(".mark").forEach(m => m.classList.toggle("lit", m.dataset.key === key));
   goTo(f.box, true); $(".show").scrollIntoView({ block: "start" }); $("#scroll").focus({ preventScroll: true });
   $("#back")?.remove();
   $(".show").append(h("button", { type: "button", id: "back", onclick: e => { e.currentTarget.remove(); from.scrollIntoView({ block: "center" }); from.focus({ preventScroll: true }); } }, "Back to the list"));
@@ -451,6 +516,7 @@ function wordItem(f) {
   const value = isLang(f) ? langOf(f.after) || f.nameAfter : f.nameAfter;
   if (state !== undefined) return h("div", { class: "item closed", "data-id": f.id, "data-word": "" },
     h("h4", null, icon(state ? "kept" : "refused", state ? "ok" : "bad"), `${state ? "Approved" : "Rejected"}: ${what.toLowerCase()}`),
+    f.human ? h("p", { class: "where" }, f.selector) : null,
     h("div", { class: "grouphead" }, h("span", null, value || "Decorative, skipped"), h("button", { type: "button", class: "link", "aria-label": `Change ${what.toLowerCase()}: ${value || "decorative"}`, onclick: () => { S.ok.delete(f.id); send(f, false); redo(f); $("#" + CSS.escape(fid)).focus(); } }, "Change")));
   const input = h("input", { type: "text", id: fid, value, "aria-describedby": fid + "e", spellcheck: isLang(f) ? "false" : "true" }), err = h("p", { class: "bad", id: fid + "e", role: "alert" });
   const settle = async (ok, text) => {
@@ -461,26 +527,27 @@ function wordItem(f) {
       let r; try { r = await engine.editFix(f.id, text); } catch (e) { r = { state: "refused", why: e?.message }; }
       delete form.dataset.busy; buttons.forEach(b => b.removeAttribute("aria-disabled"));
       if (!r || (r.state && r.state !== "applied")) { err.textContent = `Not used: ${r?.why || "these words did not pass the check."}`; input.focus(); return; }
-      f = { ...f, ...r, id: f.id, box: boxOf(r.box) || f.box, draft: true }; S.fixes.set(f.id, f);
+      const { closed, ...changed } = r;
+      f = { ...f, ...changed, id: f.id, box: boxOf(r.box) || f.box, draft: !f.human }; S.fixes.set(f.id, f); closeQuestions(closed);
       mark($("#marksa"), f.rule + f.selector, f.box, f.nameAfter || "decorative");
     }
     decide(f, ok); redo(f); nextWord(f.id);
   };
   const form = h("form", { class: "edit", novalidate: true, onsubmit: e => { e.preventDefault(); const t = input.value.trim(); if (!t) { err.textContent = isImage(f) ? "Write a description, or mark the image as decorative." : "Write a few words, or reject this repair."; input.focus(); return; } settle(true, t); } },
-    h("label", { for: fid }, `${what}, draft`), input, err,
+    h("label", { for: fid }, `${what}, ${f.human ? "your words" : "draft"}`), input, err,
     h("div", { class: "acts" }, h("button", { class: "main" }, "Approve"), h("button", { type: "button", onclick: () => settle(false) }, "Reject"),
       isImage(f) ? h("button", { type: "button", onclick: () => settle(true, "") }, "Mark as decorative") : null));
   return h("div", { class: "item", "data-id": f.id, "data-word": "" }, side(f, tellBlock(f)), h("div", { class: "work2" }, form, h("div", { class: "more" }, code(f), tools(f))));
 }
-const redo = f => { hush(); $(`#words [data-id="${CSS.escape(f.id)}"]`).replaceWith(wordItem(f)); };
+const redo = f => { hush(); $(`#lists .item[data-id="${CSS.escape(f.id)}"]`).replaceWith(wordItem(f)); };
 function nextWord() {
-  const next = $("#words .item:not(.closed) input") || (kept(false).some(f => S.ok.get(f.id) === undefined) ? $("#all") : null) || $("#patch");
+  const next = $("#words .item:not(.closed) input") || $("#given .item:not(.closed) input[type=text]") || (kept(false).some(f => S.ok.get(f.id) === undefined) ? $("#all") : null) || $("#patch");
   next.focus();
 }
 const send = (f, ok) => { engine.setApproved(f.id, ok); $("#exported").replaceChildren(); totals(); };
 function decide(f, ok) { S.ok.set(f.id, ok); send(f, ok); }
 function totals() {
-  const all = [...kept(true), ...kept(false)], yes = all.filter(f => S.ok.get(f.id) === true).length, left = all.filter(f => S.ok.get(f.id) === undefined).length;
+  const all = [...kept(true), ...kept(false), ...given()], yes = all.filter(f => S.ok.get(f.id) === true).length, left = all.filter(f => S.ok.get(f.id) === undefined).length;
   $("#approved").textContent = `${yes} of ${many(all.length, "repair")} approved`;
   const why = !S.seen ? "Look through the whole list to unlock the downloads." : !yes ? "Approve at least one repair to get a patch." : left ? `${left} still to decide. Only approved repairs go in the patch.` : "Only approved repairs go in the patch.";
   $("#why").textContent = why;

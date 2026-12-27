@@ -33,7 +33,7 @@ Give Kerbramp the address of a public page, or paste its HTML. The agent then
 5. undoes any repair that makes a new barrier, and tries again;
 6. hands over what it cannot know as a question for a person.
 
-You see every repair with what a screen reader is told before and after. Nothing is approved until you tick it. You download a patch with only the repairs you approved.
+You see every repair with what a screen reader is told before and after. Nothing the agent worked out is approved until you tick it. Many questions for a person can be answered in place: the agent checks your words on the page, and they count as approved. You download a patch with only the repairs you approved.
 
 **Who it is for:** the person who looks after a website for a college, clinic, shop or public office. **Who gains:** everyone who uses that site with a screen reader, a keyboard or low vision.
 
